@@ -323,8 +323,9 @@ Missing values are flagged as 9 = missing.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="ctdam.qc.range_checks.apply_flow_meter_interval_check">
 <span class="sig-prename descclassname"><span class="pre">ctdam.qc.range_checks.</span></span><span class="sig-name descname"><span class="pre">apply_flow_meter_interval_check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interval_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">outlier_fraction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.3</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/DAM-CTD-Software/ctdam/blob/main/src/ctdam/qc/range_checks.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ctdam.qc.range_checks.apply_flow_meter_interval_check" title="Link to this definition">¶</a></dt>
-<dd><p>Set temperature, conductivity and oxygen QC to 4 in time windows
-where the fraction of bad flow_meter readings reaches the outlier_fraction.</p>
+<dd><p>Set temperature, conductivity, oxygen and salinity QC to 4 in time windows
+where the fraction of bad flow_meter readings reaches the outlier_fraction
+in the same channel as the flow meter.</p>
 <p>Each window starts at the next bad flow reading after the previous window.
 modify the dataset in place and return it.</p>
 <dl class="field-list simple">
