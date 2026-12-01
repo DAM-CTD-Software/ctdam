@@ -396,10 +396,11 @@ class InputAccessor:
                 f"{module}_metainfo = {timestamp}, ctdam python package{version}{os.linesep}"
             )
 
-        if key and value:
-            self._ds.attrs["provenance_metadata"] += (
-                f"{module}_{key} = {value}\n"
-            )
+        if key:
+            if module == "castborders" or value:
+                self._ds.attrs["provenance_metadata"] += (
+                    f"{module}_{key} = {value}\n"
+                )
 
     def teos10_vars(self, ds=None):
         """
