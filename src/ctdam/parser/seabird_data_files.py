@@ -1,3 +1,4 @@
+import contextlib
 import io
 import logging
 import re
@@ -340,7 +341,8 @@ class HexFile(SeabirdDataFile):
             raise AttributeError(
                 f"Could not detect matching xmlcon file for hex {self.path_to_file}. No further data serialization possible."
             )
-        serialized_ds = raw_ds.sbe.serialize()
+        with contextlib.redirect_stdout(io.StringIO()):
+            serialized_ds = raw_ds.sbe.serialize()
         return serialized_ds
 
     def _get_time_gaps(self) -> dict:
