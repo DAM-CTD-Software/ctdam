@@ -430,7 +430,7 @@ def read_hex(path_to_hex_file: Path | str) -> xr.Dataset:
 
             elif name == "oxygen":
                 if sensor_id != "38":
-                    logger.warning(
+                    logger.debug(
                         "Skipping unsupported oxygen sensor ID %s",
                         sensor,
                     )
@@ -474,7 +474,7 @@ def read_hex(path_to_hex_file: Path | str) -> xr.Dataset:
                 name = user_polynomial_mapping(metadata)
 
                 if name is None:
-                    logger.warning(
+                    logger.debug(
                         "Unrecognized user-polynomial sensor: %s",
                         metadata,
                     )
