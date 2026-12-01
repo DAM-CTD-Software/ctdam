@@ -76,7 +76,7 @@ def test_full_conversion_and_processing(hex, tmp_path):
         "output_dir": tmp_path,
         "modules": {
             "cast_borders": {
-                "crop": True,
+                "cast_type": "down",
             },
             "wildedit_geomar": {},
             "wfilter": {},
