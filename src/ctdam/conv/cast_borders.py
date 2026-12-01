@@ -1,6 +1,6 @@
 import logging
 import warnings
-from typing import Tuple
+from typing import Literal, Tuple
 
 import numpy as np
 from scipy.signal import find_peaks, find_peaks_cwt, savgol_filter
@@ -44,7 +44,8 @@ def smoothing(x: np.ndarray) -> np.ndarray:
 
 def get_cast_borders(
     pressure: np.ndarray,
-    downcast_only: bool = True,
+    cast: Literal["down", "up", "full"] = "down",
+    remove_soaking: bool = True,
     min_size_factor: float = 0.01,
     min_soak_window: int = 100,
     max_fd_quotient: int = 6,
@@ -52,8 +53,6 @@ def get_cast_borders(
     win_size_divisor: int = 500,
     min_velocity_quotient: int = 15,
     min_velocity: float = 0.045,
-    cast: str = "downcast",
-    remove_soaking: bool = True,
 ) -> dict:
     """
     Calculates start and end points of one CTD cast.
@@ -66,8 +65,11 @@ def get_cast_borders(
     ----------
     pressure: np.ndarray
         Pressure array
-    downcast_only: bool
-        Whether to only work with downcast data (Default value = True)
+    cast: str
+        Cast section to retain ("full", "downcast", or "upcast")
+    remove_soaking: bool
+        Whether to remove the initial soaking phase. Only relevant
+        for "full" and "downcast"
     min_size_factor: float
         Factor to check final dataset size against (Default value = 0.01)
     min_soak_window: int
@@ -82,21 +84,13 @@ def get_cast_borders(
         Downcast_start: Minimum velocity cut-off (Default value = 15)
     min_velocity: float
         Downcast_start: Minimum velocity cut-off (Default value = 0.045)
-    cast: str
-        Cast section to retain ("full", "downcast", or "upcast")
-        (Default value = "downcast")
-    remove_soaking: bool
-        Whether to remove the initial soaking phase. Only relevant
-        for "full" and "downcast" (Default value = True)    
 
     Returns
     -------
     A dictionary holding the cast borders and fd and sd values for debugging.
     """
 
-    out_dict = {}
-
-    if cast not in ("full", "downcast", "upcast"):
+    if cast not in ("full", "down", "up"):
         raise ValueError(f"Unknown cast type: {cast}")
 
     # calculate first and second derivative
@@ -104,24 +98,37 @@ def get_cast_borders(
     maximum_pressure_index = np.nanargmax(smoothed_pressure)
     pressure_to_max = smoothed_pressure[:maximum_pressure_index]
 
+    out_dict = {
+        "down_start": 0,
+        "down_end": maximum_pressure_index,
+        "up_start": maximum_pressure_index,
+        "up_end": pressure.shape[0],
+    }
+
     try:
         first_derivative = smoothing(np.gradient(pressure_to_max) * 24)
     except ValueError:
         out_dict["down_start"] = 0
         out_dict["down_end"] = maximum_pressure_index
-        if cast == "upcast":
+        if cast == "up":
             raise ValueError("Could not determine upcast borders.")
-
-        out_dict["start"] = 0
-        out_dict["end"] = (
-            maximum_pressure_index if cast == "downcast" else None
-        )
         return out_dict
 
     second_derivative = smoothing(np.gradient(first_derivative))
 
-    down_start, out_dict["fd_minima"], out_dict["sd_maxima"] = (
-        get_downcast_start(
+    if remove_soaking:
+        _, out_dict["soak_end"] = soaking_detection(pressure)
+
+    out_dict["down_end"] = get_downcast_end(
+        smoothed_pressure, first_derivative, second_derivative
+    )
+
+    if cast in ("full", "down"):
+        (
+            out_dict["down_start"],
+            out_dict["fd_minima"],
+            out_dict["sd_maxima"],
+        ) = get_downcast_start(
             first_derivative,
             second_derivative,
             base_data_size=pressure.shape[0],
@@ -132,72 +139,50 @@ def get_cast_borders(
             min_velocity_quotient=min_velocity_quotient,
             min_velocity=min_velocity,
         )
-    )
-    down_end = get_downcast_end(
-        smoothed_pressure, first_derivative, second_derivative
-    )
 
-    soak_start, soak_end = soaking_detection(pressure)
-
-    final_down_start = combine_downcast_start(
-        pressure=pressure,
-        down_start=down_start,
-        soak_end=soak_end,
-        min_speed=min_velocity,
-    )
+        if remove_soaking:
+            out_dict["down_start"] = combine_downcast_start(
+                pressure=pressure,
+                down_start=out_dict["down_start"],
+                soak_end=out_dict["soak_end"],
+                min_speed=min_velocity,
+            )
 
     # last sanity check
     with warnings.catch_warnings(action="ignore"):
         if (
-            np.mean(first_derivative[down_start - 480 : down_start])
+            np.mean(
+                first_derivative[
+                    out_dict["down_start"] - 480 : out_dict["down_start"]
+                ]
+            )
             > min_velocity * 2
         ):
-            down_start = (
+            out_dict["down_start"] = (
                 out_dict["sd_maxima"][0]
                 if len(out_dict["sd_maxima"]) > 0
                 else 0
             )
 
     if (
-        down_end - down_start < pressure.shape[0] * min_size_factor
-        or down_end - down_start < 200
+        out_dict["down_end"] - out_dict["down_start"]
+        < pressure.shape[0] * min_size_factor
+        or out_dict["down_end"] - out_dict["down_start"] < 200
     ):
         warnings.warn(
             f"Found cast borders below the minimum cast size threshold of {pressure.shape[0] * min_size_factor}, defaulting to full cast size.",
             RuntimeWarning,
         )
-        down_start = 0
-        down_end = maximum_pressure_index
+        out_dict["down_start"] = 0
+        out_dict["down_end"] = maximum_pressure_index
 
-    out_dict["down_start"] = final_down_start
-    out_dict["down_end"] = down_end
-
-    if not downcast_only or cast == "upcast":
+    if cast in ("up", "full"):
         out_dict["up_start"] = get_upcast_start(
             out_dict["down_end"], smoothed_pressure
         )
         out_dict["up_end"] = get_upcast_end(
             out_dict["down_end"], smoothed_pressure
         )
-    
-    # handling different cast types
-    if cast == "full":
-        out_dict["start"] = out_dict["down_start"] if remove_soaking else 0
-        out_dict["end"] = None
-
-    elif cast == "downcast":
-        out_dict["start"] = out_dict["down_start"] if remove_soaking else 0
-        out_dict["end"] = out_dict["down_end"]
-
-    elif cast == "upcast":
-        if out_dict["up_start"] is None or out_dict["up_end"] is None:
-            raise ValueError("Could not determine upcast borders.")
-
-        out_dict["start"] = out_dict["up_start"]
-        out_dict["end"] = out_dict["up_end"]
-
-    else:
-        raise ValueError(f"Unknown cast type: {cast}")
 
     return out_dict
 

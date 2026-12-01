@@ -1339,7 +1339,11 @@ def read_sbe37(path_to_file: Path | str) -> xr.Dataset:
     return ds
 
 
-def parse(file_path: Path | str, downcast_only: bool = False) -> xr.Dataset:
+def parse(
+    file_path: Path | str,
+    downcast_only: bool = False,
+    **kwargs,
+) -> xr.Dataset:
     """
     Parse different file types to a cf-compliant xarray Dataset.
 
@@ -1401,7 +1405,8 @@ def parse(file_path: Path | str, downcast_only: bool = False) -> xr.Dataset:
         ds = ds.proc.module(
             "cast_borders",
             {
-                "crop": True,
+                "cast_type": "down",
+                **kwargs,
             },
         )
 
