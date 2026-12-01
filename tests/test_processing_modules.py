@@ -240,7 +240,7 @@ def test_bottles_after_cast_border_crop():
     ds.add.bottles(bl_file=BottleLogFile(bl_file))
 
     cropped = CastBorders()(
-        ds=ds.drop_vars("bottle_info"), arguments={"crop": True}
+        ds=ds.drop_vars("bottle_info"), arguments={"cast_type": "down"}
     )
 
     cropped.add.bottles(bl_file=BottleLogFile(bl_file))
