@@ -2,6 +2,38 @@
 
 <!-- version list -->
 
+## v2.19.0 (2026-12-02)
+
+### Bug Fixes
+
+- Also display 0s in cast_borders metadata
+  ([`f518fa8`](https://github.com/DAM-CTD-Software/ctdam/commit/f518fa899744be036fb3464a1ba34b47e592c387))
+
+- Hide noise during conversion
+  ([`c520041`](https://github.com/DAM-CTD-Software/ctdam/commit/c52004125b315e5df1d3ad5dece55f54a5ab2220))
+
+### Documentation
+
+- Fixed changelog generation and recreated missing changelog
+  ([`4865553`](https://github.com/DAM-CTD-Software/ctdam/commit/48655534b11b558e7f20fdfe08e3e352f6673722))
+
+- Fixed link to contributing information inside README
+  ([`ef5a0b1`](https://github.com/DAM-CTD-Software/ctdam/commit/ef5a0b172844be093a777ee60faa61a5bb20eeff))
+
+### Features
+
+- Streamlined cast_border calling over all access levels
+  ([`9c377f7`](https://github.com/DAM-CTD-Software/ctdam/commit/9c377f7a4a824167fbe4eb9e376a40e8c9e42f6b))
+
+- **conv**: Added different cast types modi
+  ([`3ed77b3`](https://github.com/DAM-CTD-Software/ctdam/commit/3ed77b32015fc0ee11f13d37fb52d977ea947803))
+
+### Testing
+
+- Updated to concur to new cast_borders interface
+  ([`fa78b8b`](https://github.com/DAM-CTD-Software/ctdam/commit/fa78b8b6c00ccd2dda38715c7d3053ae52011cd8))
+
+
 ## v2.18.0 (2026-11-26)
 
 ### Bug Fixes
