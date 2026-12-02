@@ -89,9 +89,7 @@ class Casts(UserList):
         if ctd_data:
             self.data = ctd_data
             if [Path(p.attrs["path_to_source_file"]).parent for p in ctd_data]:
-                self.path_to_data = (
-                    ctd_data[0].attrs["path_to_source_file"].parent
-                )
+                self.path_to_data = ctd_data[0].access.path.parent
             else:
                 self.path_to_data = None
         elif path_to_data:
