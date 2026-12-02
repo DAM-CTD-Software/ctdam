@@ -231,7 +231,7 @@ class Casts(UserList):
         arguments = {}
         if "modules" in self.processing_info:
             if "hex2py" in self.processing_info["modules"]:
-                arguments = self.processing_info["modules"]["hex2py"]
+                arguments = self.processing_info["modules"].pop("hex2py")
         try:
             with warnings.catch_warnings(action="ignore"):
                 return parse(file, **arguments)
