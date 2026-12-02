@@ -383,6 +383,7 @@ class InputAccessor:
             The value corresponding to the parameter
         """
         last_module = self._ds.proc.last
+        module = module.replace("_", "-")
         if last_module != module:
             # general header for every module
             timestamp = datetime.now(timezone.utc).strftime(
