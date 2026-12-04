@@ -398,10 +398,9 @@ class InputAccessor:
             )
 
         if key:
-            if module == "castborders" or value:
-                self._ds.attrs["provenance_metadata"] += (
-                    f"{module}_{key} = {value}\n"
-                )
+            self._ds.attrs["provenance_metadata"] += (
+                f"{module}_{key} = {value}\n"
+            )
 
     def teos10_vars(self, ds=None):
         """
