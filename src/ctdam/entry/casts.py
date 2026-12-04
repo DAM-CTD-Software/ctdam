@@ -77,12 +77,14 @@ class Casts(UserList):
         ctd_data: list[xr.Dataset] = [],
         processing_info: dict = {},
         pattern: str = "",
+        downcast_only: bool = False,
         plot: bool = False,
         show_plot: bool = True,
         plot_dir: Path | str = "htmls",
         use_multiprocessing: bool = True,
     ):
         self.processing_info = processing_info
+        self.downcast_only = downcast_only
         self.plot_dir = plot_dir
         self.use_multiprocessing = use_multiprocessing
         self.anomalous_data = []
@@ -234,7 +236,11 @@ class Casts(UserList):
                 arguments = self.processing_info["modules"].pop("hex2py")
         try:
             with warnings.catch_warnings(action="ignore"):
-                return parse(file, **arguments)
+                return parse(
+                    file,
+                    downcast_only=self.downcast_only,
+                    **arguments,
+                )
         except Exception as error:
             logger.error(f"Could not convert file {file}: {error}")
             self.anomalous_data.append(file)
