@@ -4,6 +4,7 @@ from copy import copy
 from typing import Dict
 
 import numpy as np
+import pandas as pd
 import xarray as xr
 from scipy import signal
 from scipy.ndimage import convolve1d
@@ -566,6 +567,7 @@ class BinAvg(Module):
             "bin_variable": "pressure",
             "bin_size": 1,
             "remove_bad_flagged_data": True,
+            "check_surface_bin": True,
         },
     ) -> xr.Dataset:
         return super().__call__(ds, arguments, default_values)
@@ -627,5 +629,41 @@ class BinAvg(Module):
                 ds[qc_flag].data = np.zeros(shape, dtype="i1")
                 ds.qc.range_check(var)
 
+        # check top bin for crazy outliers
+        if self.arguments.pop("check_surface_bin", True):
+            surface_bin_status = False
+            if self.top_bin_outlier(
+                ds.access.pandas_dataframe(cnv_compliant=True)
+            ):
+                ds = ds.isel({bin_variable: slice(1, None)})
+                surface_bin_status = True
+            self.arguments["surface_bin_removed"] = surface_bin_status
+
         self.ds = ds
         return True
+
+    def top_bin_outlier(
+        self,
+        df: pd.DataFrame,
+        k: float = 3.0,
+        min_bins: int = 5,
+        min_rel_spread: float = 0.1,
+    ) -> bool:
+        if len(df) < min_bins:
+            return False
+
+        df = df.drop(
+            [
+                c
+                for c in df.columns
+                if not c.startswith(("temperature", "conductivity"))
+            ],
+            axis=1,
+        )
+
+        differences = df.diff()
+        first = differences.iloc[1]
+        ref = differences.iloc[2:]
+        spread = np.maximum(ref.std(ddof=1), min_rel_spread * ref.mean().abs())
+        mask = (first - ref.mean()).abs() > k * spread
+        return mask.any()
