@@ -2,6 +2,32 @@
 
 <!-- version list -->
 
+## v2.19.1 (2026-12-04)
+
+### Bug Fixes
+
+- **entry**: Make sure to delete hex2py processing info after usage
+  ([`04ad103`](https://github.com/DAM-CTD-Software/ctdam/commit/04ad103b29f293ebe0d39f2443e377a24f77e37c))
+
+- **entry**: Missing simple downcast selection option in Casts
+  ([`5afea98`](https://github.com/DAM-CTD-Software/ctdam/commit/5afea9852719cca7855e725613000ee7461b5bd2))
+
+- **entry**: Save path check via custom accessor
+  ([`daa75d7`](https://github.com/DAM-CTD-Software/ctdam/commit/daa75d70d0713419e32ce42646f90a7d3d3c6641))
+
+- **parser**: Enforce underscore as syntax character for provenance metadata
+  ([`32dc209`](https://github.com/DAM-CTD-Software/ctdam/commit/32dc2090485ffb6621d8f9fd1b6f3be0402f1a63))
+
+- **parser**: Stop dropping 'False' values in provenance metadata
+  ([`608f308`](https://github.com/DAM-CTD-Software/ctdam/commit/608f308615a9fc09e9dcaeedbb0d56b8e74d780f))
+
+- **proc**: Main and internal name of outlier detection is 'wildedit'
+  ([`c9e23a0`](https://github.com/DAM-CTD-Software/ctdam/commit/c9e23a0817ffdd74bd2dd3cb8169dcb956206c4c))
+
+- **proc**: Remove surface bin when values are obviously spiky
+  ([`f2e884d`](https://github.com/DAM-CTD-Software/ctdam/commit/f2e884dd07195bef6b60e62969edfc3ec5b1dcf2))
+
+
 ## v2.19.0 (2026-12-02)
 
 ### Bug Fixes
