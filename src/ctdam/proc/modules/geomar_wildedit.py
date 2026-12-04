@@ -24,11 +24,16 @@ class WildeditGEOMAR(Module):
     of flagging, here we iterate as long as there are bad values found.
     """
 
-    synonyms = ["outlier", "outlier_detection", "wildedit", "flag_outlier"]
+    synonyms = [
+        "outlier",
+        "outlier_detection",
+        "wildedit_geomar",
+        "flag_outlier",
+    ]
 
     def __init__(self) -> None:
         super().__init__()
-        self.name = "wildedit_geomar"
+        self.name = "wildedit"
         self.names = [*self.synonyms, self.name]
 
     def __call__(
