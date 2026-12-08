@@ -423,7 +423,7 @@ def _select_config(
     if parameters is not None:
         unknown = set(parameters) - set(config)
         if unknown:
-            logger.warning(f"No QARTOD config for {sorted(unknown)}")
+            logger.debug(f"No QARTOD config for {sorted(unknown)}")
         config = {k: v for k, v in config.items() if k in parameters}
     if tests is not None:
         config = {
