@@ -18,7 +18,7 @@ from ctdam.conv.unit_conversion import (
     oxygen_umolperl_to_umolperkg,
 )
 from ctdam.parser.seabird_data_files import CnvFile, HexFile, SeabirdDataFile
-from ctdam.qc.range_checks import apply_flow_meter_interval_check
+from ctdam.qc.flow_meter import apply_flow_meter_interval_check
 from ctdam.utils import coordinates_to_float
 
 logger = logging.getLogger(__name__)

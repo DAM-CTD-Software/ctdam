@@ -24,8 +24,13 @@ from ctdam.proc.modules import (
     proc_name_mapper,
 )
 from ctdam.proc.workflow import Workflow
-from ctdam.qc.range_checks import RangeLimit, apply_range_check_to_parameter
-from ctdam.qc.spike_checks import SpikeLimit, apply_spike_check_to_parameter
+from ctdam.qc.qartod import (
+    DEFAULT_QARTOD_CONFIG,
+    PARSING_TESTS,
+    attach_qartod_results,
+    flag_variable_name,
+    run_qartod_qc,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -266,8 +271,7 @@ class InputAccessor:
                 "flag_meanings": "no_qc good_data probably_good_data probably_bad_data bad_data missing_value",
             },
         )
-        self._ds.qc.range_check(basic_name)
-        self._ds.qc.spike_check(basic_name)
+        run_qartod_qc(self._ds, parameters=[basic_name], tests=PARSING_TESTS)
 
     def bottles(
         self,
@@ -402,16 +406,14 @@ class InputAccessor:
                 f"{module}_{key} = {value}\n"
             )
 
-    def teos10_vars(self, ds=None):
+    def teos10_vars(self):
         """
         Compute common derived TEOS-10 variables from CTD base variables.
 
-        Parameters
-        ----------
-        ds :
-            The dataset to edit. Defaults to self._ds
+        Adds absolute_salinity, conservative_temperature and sigma_theta,
+        and latitude/longitude from the position attribute if missing.
         """
-        ds = ds if ds else self._ds
+        ds = self._ds
         # check variables
         try:
             _, _, _ = ds["pressure"], ds["temperature"], ds["salinity"]
@@ -422,7 +424,7 @@ class InputAccessor:
         try:
             _, _ = ds["longitude"], ds["latitude"]
         except KeyError:
-            if len(ds.attrs["position"]) > 0:
+            if len(ds.attrs.get("position", [])) > 0:
                 shape = (self._ds.access.size,)
                 position = ds.attrs["position"]
                 self.parameter("latitude", np.full(shape, position[0]))
@@ -825,6 +827,30 @@ class ExportAccessor:
 
     def __init__(self, ds):
         self._ds = ds
+
+    def to_netcdf(
+        self,
+        file_path: Path | str,
+        qartod_details: bool = False,
+        **kwargs,
+    ):
+        """
+        Write the dataset to a netCDF file.
+
+        Parameters
+        ----------
+        file_path: Path | str :
+            The target file.
+        qartod_details: bool :
+            Add the individual QARTOD test flags as
+            '<parameter>_qartod_<test>' variables in ioos_qc layout. They
+            are recomputed from the QARTOD configuration recorded on the
+            flag variables.
+        **kwargs :
+            Passed on to xarray.Dataset.to_netcdf.
+        """
+        ds = attach_qartod_results(self._ds) if qartod_details else self._ds
+        return ds.to_netcdf(file_path, **kwargs)
 
     def to_cnv(
         self,
@@ -1427,10 +1453,7 @@ class QCAccessor:
 
     def _flag_var(self, var) -> str:
         """Returns the flag column corresponding to the given variable."""
-        try:
-            return self._ds[var].attrs["ancillary_variables"]
-        except KeyError:
-            return ""
+        return flag_variable_name(self._ds, var)
 
     def remove_bad_data(self, bad_flags: list = [4]):
         for var in self._ds.data_vars:
@@ -1439,41 +1462,85 @@ class QCAccessor:
                 mask = ~self._ds[qc_flag].isin(bad_flags)
                 self._ds[var] = self._ds[var].where(mask, np.nan)
 
-    def range_check(
+    def qartod(
         self,
-        var: str,
-        limit: RangeLimit | None = None,
-    ):
-        """Apply a range check to a variable and update its QC flags."""
-        flags = apply_range_check_to_parameter(self._ds[var], limit)
+        config: dict | None = None,
+        *,
+        parameters: list[str] | None = None,
+        tests: list[str] | None = None,
+        good_flag: int = 2,
+    ) -> xr.Dataset:
+        """
+        Run the automated QARTOD quality control (ioos_qc) on the dataset.
 
-        qc_var = self._flag_var(var)
-        current = self._ds[qc_var]
+        Runs the configured QARTOD tests (gross range, spike, rate of change,
+        flat line, attenuated signal and density inversion) per parameter and
+        sensor and merges the aggregated result into the parameters QC flags.
 
-        update = (current.isin([0, 1, 2, 3, 4]) & (flags > current)) | (
-            flags == 9
+        Parameters
+        ----------
+        config: dict | None :
+            Per-parameter test configuration in ioos_qc layout, e.g.
+            {"temperature": {"qartod": {"spike_test": {...}}}}. Defaults to
+            ctdam.qc.qartod.DEFAULT_QARTOD_CONFIG.
+        parameters: list[str] | None :
+            Only test these parameters.
+        tests: list[str] | None :
+            Only run these tests, e.g. ["gross_range_test"].
+        good_flag: int :
+            SeaDataNet flag for values that pass all tests (default 2,
+            probably good).
+
+        The density inversion test runs on sigma_theta, which is computed
+        with ds.add.teos10_vars() if missing. A warning is logged if it runs
+        on unbinned data.
+        The individual test flags are not stored, see flags() and
+        ds.export.to_netcdf(..., qartod_details=True).
+        """
+        config = config if config is not None else DEFAULT_QARTOD_CONFIG
+        needs_density = (
+            "sigma_theta" in config
+            and (parameters is None or "sigma_theta" in parameters)
+            and (tests is None or "density_inversion_test" in tests)
         )
-
-        self._ds[qc_var].data = current.where(~update, flags).data
-
+        if needs_density and not self._ds.access.binned:
+            logger.warning(
+                "QARTOD: running the density inversion test on unbinned data. "
+                "It compares neighbouring scans, so sensor noise can cause "
+                "false inversion flags. Consider binning the data first."
+            )
+        if needs_density and "sigma_theta" not in self._ds:
+            self._ds.add.teos10_vars()
+        self._ds = run_qartod_qc(
+            self._ds,
+            config,
+            parameters=parameters,
+            tests=tests,
+            good_flag=good_flag,
+        )
         return self._ds
 
-    def spike_check(
-        self,
-        var: str,
-        limit: SpikeLimit | None = None,
-    ):
-        """Apply a spike check to a variable and update its QC flags."""
-        flags = apply_spike_check_to_parameter(self._ds[var], limit)
+    def flags(self, var: str, test: str | None = None) -> xr.DataArray:
+        """
+        Flags of a single parameter.
 
-        qc_var = self._flag_var(var)
-        current = self._ds[qc_var]
-
-        update = ((flags > current) & (flags != 0)) | (flags == 9)
-
-        self._ds[qc_var].data = current.where(~update, flags).data
-
-        return self._ds
+        Parameters
+        ----------
+        var: str :
+            The parameter, e.g. "temperature".
+        test: str | None :
+            None for the SeaDataNet flags, otherwise an applied QARTOD test
+            ("spike" or "spike_test") or "aggregate" for its raw QARTOD
+            flags, recomputed if not present in the dataset.
+        """
+        if test is None:
+            return self._ds[self._flag_var(var)]
+        short_name = test.removesuffix("_test")
+        name = f"{var}_qartod_{short_name}"
+        if name in self._ds:
+            return self._ds[name]
+        tests = None if short_name == "aggregate" else [f"{short_name}_test"]
+        return attach_qartod_results(self._ds, [var], tests)[name]
 
     def set_flag(self, var, flag_value, where):
         """Flag values matching a boolean mask, leaving data untouched."""
@@ -1488,10 +1555,34 @@ class QCAccessor:
         self._ds[qc_var] = self._ds[qc_var].where(~where, flag_value)
         return self._ds
 
-    def masked(self, var, keep_flags=(1, 2)):
-        """Selects certain flagged values."""
-        qc_var = self._flag_var(var)
-        return self._ds[var].where(self._ds[qc_var].isin(keep_flags))
+    def masked(
+        self,
+        var: str,
+        keep_flags: int | list[int] = (1, 2),
+        test: str | None = None,
+        drop: bool = False,
+    ) -> xr.DataArray:
+        """
+        The data of a parameter where its flags have certain values.
+
+        Other values are NaN. With drop=True, only the scans with at least
+        one matching value are returned, e.g. masked("temperature", 4,
+        drop=True) gives the bad temperature values.
+
+        Parameters
+        ----------
+        var: str :
+            The parameter, e.g. "temperature".
+        keep_flags: int | list[int] :
+            Flag values to keep.
+        test: str | None :
+            None to use the SeaDataNet flags, otherwise a QARTOD test name
+            or "aggregate" to use its raw QARTOD flags, see flags().
+        drop: bool :
+            Drop scans without any matching value.
+        """
+        mask = self.flags(var, test).isin(np.atleast_1d(keep_flags))
+        return self._ds[var].where(mask, drop=drop)
 
     def check_sensor_agreement(self, var, threshold, flag_value=3):
         """Flag scans where primary/secondary sensors diverge beyond threshold."""
