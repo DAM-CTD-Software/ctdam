@@ -2,7 +2,7 @@ import pytest
 from conftest import cnv_path, hex_path
 
 from ctdam.parser.read_ctd_data import parse
-from ctdam.qc.range_checks import DEFAULT_RANGE_LIMITS, RangeLimit
+from ctdam.qc.qartod import DEFAULT_QARTOD_CONFIG
 
 
 @pytest.mark.parametrize(
@@ -34,10 +34,10 @@ def test_flow_interval_check_runs_after_hex_and_cnv_parsing(
     Bad flow flags primary temperature, conductivity, salinity and SBE43 oxygen.
     """
     monkeypatch.setitem(
-        DEFAULT_RANGE_LIMITS,
+        DEFAULT_QARTOD_CONFIG,
         "flow_meter",
         # setting flow range to flag all flow meter readings bad
-        RangeLimit("flow_meter", minimum=100),
+        {"qartod": {"gross_range_test": {"fail_span": [100, 200]}}},
     )
     ds = parse(file_path).sel(sensor="primary")
 
