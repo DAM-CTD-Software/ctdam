@@ -25,11 +25,13 @@ from ctdam.proc.modules import (
 )
 from ctdam.proc.workflow import Workflow
 from ctdam.qc.qartod import (
+    BINNING_SENSITIVE_TESTS,
     DEFAULT_QARTOD_CONFIG,
     PARSING_TESTS,
     attach_qartod_results,
     flag_variable_name,
     run_qartod_qc,
+    select_config,
 )
 
 logger = logging.getLogger(__name__)
@@ -1485,23 +1487,29 @@ class QCAccessor:
             probably good).
 
         The density inversion test runs on sigma_theta, which is computed
-        with ds.add.teos10_vars() if missing. A warning is logged if it runs
-        on unbinned data.
+        with ds.add.teos10_vars() if missing. A warning is logged if the
+        density inversion or sensor agreement test runs on unbinned data.
         The individual test flags are not stored, see flags() and
         ds.export.to_netcdf(..., qartod_details=True).
         """
         config = config if config is not None else DEFAULT_QARTOD_CONFIG
-        needs_density = (
-            "sigma_theta" in config
-            and (parameters is None or "sigma_theta" in parameters)
-            and (tests is None or "density_inversion_test" in tests)
-        )
-        if needs_density and not self._ds.access.binned:
+        selected = select_config(config, parameters, tests)
+        sensitive = {
+            test
+            for parameter_tests in selected.values()
+            for test in parameter_tests
+            if test in BINNING_SENSITIVE_TESTS
+        }
+        if sensitive and not self._ds.access.binned:
             logger.warning(
-                "QARTOD: running the density inversion test on unbinned data. "
-                "It compares neighbouring scans, so sensor noise can cause "
-                "false inversion flags. Consider binning the data first."
+                f"QARTOD: running {', '.join(sorted(sensitive))} on unbinned "
+                "data. These tests compare neighbouring scans or sensors, so "
+                "sensor noise and lag can cause false flags. Consider "
+                "binning the data first."
             )
+        needs_density = "density_inversion_test" in selected.get(
+            "sigma_theta", {}
+        )
         if needs_density and "sigma_theta" not in self._ds:
             self._ds.add.teos10_vars()
         self._ds = run_qartod_qc(
@@ -1576,22 +1584,6 @@ class QCAccessor:
         """
         mask = self.flags(var, test).isin(np.atleast_1d(keep_flags))
         return self._ds[var].where(mask, drop=drop)
-
-    def check_sensor_agreement(self, var, threshold, flag_value=3):
-        """Flag scans where primary/secondary sensors diverge beyond threshold."""
-        diff = abs(
-            self._ds[var].sel(sensor="primary")
-            - self._ds[var].sel(sensor="secondary")
-        )
-        bad = diff > threshold
-        qc_var = self._flag_var(var)
-        self._ds[qc_var].loc[dict(sensor="primary")] = (
-            self._ds[qc_var].sel(sensor="primary").where(~bad, flag_value)
-        )
-        self._ds[qc_var].loc[dict(sensor="secondary")] = (
-            self._ds[qc_var].sel(sensor="secondary").where(~bad, flag_value)
-        )
-        return self._ds
 
     def best_estimate(self, var, prefer="primary", keep_flags=(1, 2)):
         """Pick primary unless flagged bad, falling back to secondary."""

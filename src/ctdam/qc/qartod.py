@@ -23,6 +23,10 @@ The ``density_inversion_test`` runs on ``sigma_theta`` (see
 thresholds are negative. Its flags are also merged into the flags of
 :data:`DENSITY_INVERSION_TARGETS`.
 
+Besides the ioos_qc tests, ``sensor_agreement_test`` compares the primary
+and secondary sensor of a parameter and flags both where they differ by
+more than ``suspect_threshold`` (or ``fail_threshold``).
+
 QARTOD flags are mapped to SeaDataNet flags and merged into the
 ``<parameter>_qc`` variables ("worst flag wins"). The configuration of every
 applied test is recorded there as a ``qartod_<test>`` JSON attribute. The
@@ -53,7 +57,11 @@ SUPPORTED_TESTS = (
     "flat_line_test",
     "attenuated_signal_test",
     "density_inversion_test",
+    "sensor_agreement_test",
 )
+
+# Tests comparing neighbouring scans or sensors, best run on binned data
+BINNING_SENSITIVE_TESTS = ("density_inversion_test", "sensor_agreement_test")
 
 # Cheap single-parameter tests, run whenever a parameter is added to a dataset
 PARSING_TESTS = ("gross_range_test", "spike_test")
@@ -100,6 +108,7 @@ DEFAULT_QARTOD_CONFIG: dict[str, dict[str, Any]] = {
                 "fail_threshold": 60,
                 "tolerance": 1e-6,
             },
+            "sensor_agreement_test": {"suspect_threshold": 0.01},
         },
     },
     "conductivity": {
@@ -114,6 +123,7 @@ DEFAULT_QARTOD_CONFIG: dict[str, dict[str, Any]] = {
                 "fail_threshold": 60,
                 "tolerance": 1e-6,
             },
+            "sensor_agreement_test": {"suspect_threshold": 0.01},
         },
     },
     "salinity": {
@@ -125,6 +135,7 @@ DEFAULT_QARTOD_CONFIG: dict[str, dict[str, Any]] = {
                 "fail_threshold": 60,
                 "tolerance": 1e-6,
             },
+            "sensor_agreement_test": {"suspect_threshold": 0.01},
         },
     },
     "sigma_theta": {
@@ -286,7 +297,7 @@ def run_qartod_qc(
     -------
     The quality controlled dataset.
     """
-    config = _select_config(
+    config = select_config(
         config if config is not None else DEFAULT_QARTOD_CONFIG,
         parameters,
         tests,
@@ -363,7 +374,7 @@ def attach_qartod_results(
     parameters, tests :
         Restrict the recomputed results, as in :func:`run_qartod_qc`.
     """
-    config = _select_config(_applied_config(ds), parameters, tests)
+    config = select_config(_applied_config(ds), parameters, tests)
     out = ds.copy()
     for parameter, parameter_tests in config.items():
         results = _compute_parameter(ds, parameter, parameter_tests)
@@ -414,11 +425,12 @@ def _applied_config(ds: xr.Dataset) -> dict[str, dict[str, dict]]:
     return config
 
 
-def _select_config(
+def select_config(
     config: dict[str, Any],
-    parameters: list[str] | None,
-    tests: list[str] | tuple[str, ...] | None,
+    parameters: list[str] | None = None,
+    tests: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, dict[str, dict]]:
+    """Normalized config, restricted to the given parameters and tests."""
     config = normalize_config(copy.deepcopy(config))
     if parameters is not None:
         unknown = set(parameters) - set(config)
@@ -478,6 +490,8 @@ def _compute_parameter(
         sel = {"sensor": sensor} if "sensor" in da.dims else {}
         inp = np.asarray(da.isel(sel).values, dtype=float)
         for test_name, kwargs in tests.items():
+            if test_name == "sensor_agreement_test":
+                continue
             flags = _run_test(
                 ds, test_name, kwargs, inp, dim, time_info, parameter
             )
@@ -488,7 +502,43 @@ def _compute_parameter(
                     da.shape, QartodFlags.UNKNOWN, dtype=FLAG_DTYPE
                 )
             _assign(results[test_name], da, sensor, flags)
+
+    if "sensor_agreement_test" in tests:
+        flags = _sensor_agreement(da, tests["sensor_agreement_test"])
+        if flags is not None:
+            results["sensor_agreement_test"] = flags
     return results
+
+
+def _sensor_agreement(da: xr.DataArray, kwargs: dict) -> np.ndarray | None:
+    """
+    Flag both sensors where they differ by more than a threshold.
+
+    QARTOD flags shaped like ``da``: SUSPECT above ``suspect_threshold``,
+    FAIL above the optional ``fail_threshold``, UNKNOWN where a sensor has
+    no value. Requires exactly two sensors.
+    """
+    if da.sizes.get("sensor") != 2:
+        logger.debug(f"QARTOD: {da.name} has no sensor pair to compare.")
+        return None
+    unknown = set(kwargs) - {"suspect_threshold", "fail_threshold"}
+    if unknown or "suspect_threshold" not in kwargs:
+        logger.error(
+            f"QARTOD sensor_agreement_test for {da.name} needs "
+            f"'suspect_threshold' (and optionally 'fail_threshold'), "
+            f"got {sorted(kwargs)}."
+        )
+        return None
+    diff = abs(da.isel(sensor=0) - da.isel(sensor=1))
+    suspect, fail = kwargs["suspect_threshold"], kwargs.get("fail_threshold")
+    flags = xr.full_like(diff, QartodFlags.GOOD, dtype=FLAG_DTYPE)
+    flags = flags.where(diff <= suspect, QartodFlags.SUSPECT)
+    if fail is not None:
+        flags = flags.where(diff <= fail, QartodFlags.FAIL)
+    flags = flags.where(diff.notnull(), QartodFlags.UNKNOWN)
+    return (
+        flags.broadcast_like(da).transpose(*da.dims).values.astype(FLAG_DTYPE)
+    )
 
 
 def _run_test(
@@ -599,15 +649,22 @@ def _store_test_result(
     kwargs: dict | None,
 ) -> str:
     """Add a QARTOD result variable in ioos_qc layout, return its name."""
-    # all supported tests and ``aggregate`` carry their CF names in ioos_qc
-    function = getattr(qartod, test_name)
+    if test_name == "sensor_agreement_test":
+        module = "ctdam"
+        standard_name = "quality_flag"
+        long_name = "Sensor Agreement Test Quality Flag"
+    else:
+        # ioos_qc tests and ``aggregate`` carry their CF names
+        module = "qartod"
+        standard_name = getattr(qartod, test_name).standard_name
+        long_name = getattr(qartod, test_name).long_name
     attrs = {
-        "standard_name": function.standard_name,
-        "long_name": function.long_name,
+        "standard_name": standard_name,
+        "long_name": long_name,
         "flag_values": QARTOD_FLAG_VALUES,
         "flag_meanings": QARTOD_FLAG_MEANINGS,
         "references": "https://ioos.noaa.gov/project/qartod/",
-        "ioos_qc_module": "qartod",
+        "ioos_qc_module": module,
         "ioos_qc_test": test_name,
         "ioos_qc_target": parameter,
     }
