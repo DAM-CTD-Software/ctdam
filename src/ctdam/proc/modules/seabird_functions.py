@@ -627,7 +627,7 @@ class BinAvg(Module):
                     else (ds.access.size)
                 )
                 ds[qc_flag].data = np.zeros(shape, dtype="i1")
-                ds.qc.range_check(var)
+        ds.qc.qartod(tests=["gross_range_test"])
 
         # check top bin for crazy outliers
         if self.arguments.pop("check_surface_bin", True):
