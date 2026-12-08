@@ -205,6 +205,53 @@ def test_density_inversion_warns_on_unbinned_data(caplog):
     assert "unbinned data" not in caplog.text
 
 
+AGREEMENT = {
+    "temperature": {
+        "sensor_agreement_test": {
+            "suspect_threshold": 0.01,
+            "fail_threshold": 0.05,
+        }
+    }
+}
+
+
+def test_sensor_agreement_flags_both_sensors():
+    ds = _dataset(
+        temperature=[
+            [10.0, 10.0],
+            [10.0, 10.005],
+            [10.0, 10.02],
+            [10.0, 10.1],
+            [10.0, NAN],
+        ]
+    )
+    run_qartod_qc(ds, AGREEMENT)
+
+    assert ds.temperature_qc.values.tolist() == [
+        [2, 2],
+        [2, 2],
+        [3, 3],
+        [4, 4],
+        [0, 0],
+    ]
+    agreement = ds.qc.flags("temperature", "sensor_agreement")
+    assert agreement.attrs["ioos_qc_module"] == "ctdam"
+    assert agreement.attrs["standard_name"] == "quality_flag"
+    assert agreement.values[:, 0].tolist() == [1, 1, 3, 4, 2]
+
+
+def test_sensor_agreement_needs_two_sensors():
+    ds = _dataset(temperature=[10.0, 10.0, 12.0])
+    run_qartod_qc(ds, AGREEMENT)
+    assert "temperature_qc" not in ds
+
+
+def test_sensor_agreement_warns_on_unbinned_data(caplog):
+    ds = _dataset(temperature=[[10.0, 10.0], [10.0, 10.02]])
+    ds.qc.qartod(AGREEMENT)
+    assert "sensor_agreement_test on unbinned data" in caplog.text
+
+
 TWO_TESTS = {
     "temperature": {
         "gross_range_test": {"fail_span": [-2.5, 40]},
