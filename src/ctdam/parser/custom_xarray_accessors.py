@@ -299,16 +299,13 @@ class InputAccessor:
         if not bl_file:
             if not file_path:
                 try:
-                    file_path = Path(self._ds.attrs["path_to_source_file"])
+                    file_path = self._ds.access.path
                 except KeyError:
                     logger.error("No input file path")
                     return
 
             if Path(file_path).is_dir():
-                file_path = (
-                    Path(file_path)
-                    / Path(self._ds.attrs["path_to_source_file"]).stem
-                )
+                file_path = Path(file_path) / self._ds.access.path.stem
             try:
                 bl_file = BottleLogFile(Path(file_path).with_suffix(".bl"))
             except Exception as error:
@@ -870,11 +867,7 @@ class ExportAccessor:
         bad_flag :
             The value to consider as bad flag.
         """
-        file_path = (
-            Path(file_path)
-            if file_path
-            else self._ds.attrs["path_to_source_file"]
-        )
+        file_path = Path(file_path) if file_path else self._ds.access.path
         # create output format
         ds = self._ds.copy(deep=True)
 
@@ -1224,7 +1217,7 @@ class ExportAccessor:
         bottle_capacity: int :
             The number of bottles attached at the rosette
         """
-        file_path = Path(self._ds.attrs["path_to_source_file"])
+        file_path = self._ds.access.path
         self.bl_path = bl_path
         self.output_statistics = output_statistics
         self.bottle_capacity = bottle_capacity
