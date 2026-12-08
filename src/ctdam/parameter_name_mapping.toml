@@ -72,7 +72,7 @@ unit = "PSU"
 metainfo = "sal11"
 [salinity.cf]
 name = "sea_water_practical_salinity"
-unit = "PSU"
+unit = ""
 
 [oxygen]
 [oxygen.seabird]
@@ -231,6 +231,23 @@ unit = "kg/m^3"
 metainfo = "TEOS-10"
 [density.cf]
 name = "sea_water_density"
+unit = "kg m-3"
+
+[sigma_theta]
+[sigma_theta.seabird.primary]
+shortname = "gsw_sigma0A0"
+longinfo = "density, TEOS-10 [sigma-0, kg/m^3]"
+name = "Density, sigma-0"
+unit = "kg/m^3"
+metainfo = "TEOS-10"
+[sigma_theta.seabird.secondary]
+shortname = "gsw_sigmaA0"
+longinfo = "density, TEOS-10, 2 [sigma-0, kg/m^3]"
+name = "Density 2, sigma-0"
+unit = "kg/m^3"
+metainfo = "TEOS-10"
+[sigma_theta.cf]
+name = "sea_water_sigma_theta"
 unit = "kg m-3"
 
 [conservative_temperature]

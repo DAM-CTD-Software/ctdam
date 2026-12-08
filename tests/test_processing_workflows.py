@@ -56,10 +56,10 @@ def test_gsw_xarray_workflow_processing(ds):
         ds,
         proc_settings,
     )
-    assert "density" in ds.data_vars
+    assert "sigma_theta" in ds.data_vars
     assert_different_np_array(
-        ds.density.sel(sensor="primary"),
-        ds.density.sel(sensor="secondary"),
+        ds.sigma_theta.sel(sensor="primary"),
+        ds.sigma_theta.sel(sensor="secondary"),
         ds,
     )
 

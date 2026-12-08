@@ -443,7 +443,7 @@ class InputAccessor:
         if not "sea_water_conservative_temperature" in standard_names:
             ds["conservative_temperature"] = self._ds.gsw.CT_from_t()
         if not "sea_water_sigma_t" in standard_names:
-            ds["density"] = self._ds.gsw.sigma0()
+            ds["sigma_theta"] = self._ds.gsw.sigma0()
 
         self._ds = ds
 
