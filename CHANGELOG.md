@@ -2,6 +2,68 @@
 
 <!-- version list -->
 
+## v2.20.0 (2026-12-09)
+
+### Bug Fixes
+
+- Renamed unspecific 'density' to correct 'sigma_theta'
+  ([`8d86a65`](https://github.com/DAM-CTD-Software/ctdam/commit/8d86a655260ec3cc1bff51300fa2524c8541b2a2))
+
+- **parser**: Consistent usage of path accessor method
+  ([`f2cb8a0`](https://github.com/DAM-CTD-Software/ctdam/commit/f2cb8a0083c57d104dcbd81578cee9572f93cb0d))
+
+- **qc**: Hide noisy qartod warning when config is missing
+  ([`b8fa752`](https://github.com/DAM-CTD-Software/ctdam/commit/b8fa7521f4255e59e69620bfb15379a52b811fa7))
+
+### Chores
+
+- **deps**: Add IOOS QARTOD dependency
+  ([`16253da`](https://github.com/DAM-CTD-Software/ctdam/commit/16253daa085dfde1225f245942e7491dbc577d0a))
+
+### Continuous Integration
+
+- HDF5 C library for h5py which is missing a 3.15 prebuilt wheel
+  ([`96c5ccb`](https://github.com/DAM-CTD-Software/ctdam/commit/96c5ccb6d08cefd44b0c0483f2b4bb9e4889b87d))
+
+### Documentation
+
+- Qc page and readme example
+  ([`b79ac9a`](https://github.com/DAM-CTD-Software/ctdam/commit/b79ac9aa27865e485fa2da5a61235cb60b659b0f))
+
+### Features
+
+- Option to export qartod details in Casts
+  ([`d03796a`](https://github.com/DAM-CTD-Software/ctdam/commit/d03796af2b3322b25a54d25ad67d6f8c83ad1aa1))
+
+- **qc**: Add the option to perform manual flagging
+  ([`6344d7d`](https://github.com/DAM-CTD-Software/ctdam/commit/6344d7db64708c1b027d8cb5c5cc9fb4cf75a45e))
+
+- **qc**: Check time and position metadata
+  ([`28801d8`](https://github.com/DAM-CTD-Software/ctdam/commit/28801d8cfc4055fb1b9b41d80bcdf3cad08d5d03))
+
+- **qc**: Custom sensor_agreement test to work inside qartod workflow
+  ([`a904d92`](https://github.com/DAM-CTD-Software/ctdam/commit/a904d923b2b7c6c5d616488c2c64554c3ae11783))
+
+- **qc**: Replaced spike and range checks with full qartod workflow
+  ([`f269c29`](https://github.com/DAM-CTD-Software/ctdam/commit/f269c2912b2327d7a895ecda152dce41cf791688))
+
+### Refactoring
+
+- **parser**: Update qc calls in parsing code to qartod
+  ([`f132958`](https://github.com/DAM-CTD-Software/ctdam/commit/f132958b43e6efd11bcc0918479103dcf529ed3f))
+
+### Testing
+
+- **qc**: Consolidate qartod tests into fewer, broader tests
+  ([`7c8e7f8`](https://github.com/DAM-CTD-Software/ctdam/commit/7c8e7f8e3557d4d2c7e7b91b23781e5ea5c9e89b))
+
+- **qc**: Station metadata qc tests
+  ([`ed8ddd7`](https://github.com/DAM-CTD-Software/ctdam/commit/ed8ddd7723330685ae7113c666d288e64e995956))
+
+- **qc**: Update tests to follow qc changes
+  ([`cb755d7`](https://github.com/DAM-CTD-Software/ctdam/commit/cb755d7ab4377fcd9dd783b58edcd4efd51cd6f4))
+
+
 ## v2.19.1 (2026-12-04)
 
 ### Bug Fixes
