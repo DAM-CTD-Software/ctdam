@@ -365,6 +365,7 @@ class Casts(UserList):
         self,
         target_dir: Path | str = "",
         file_type: str = ".nc",
+        qartod_details: bool = False,
     ):
         directory = Path(target_dir) if target_dir else Path(self.path_to_data)
         file_type = file_type if "." in file_type else f".{file_type}"
@@ -399,7 +400,9 @@ class Casts(UserList):
             else:
                 if target_file_name.exists():
                     target_file_name.unlink()
-                cast.to_netcdf(target_file_name)
+                cast.export.to_netcdf(
+                    target_file_name, qartod_details=qartod_details
+                )
 
     def to_tsv(self, file_name: str | Path | None = None):
         """
