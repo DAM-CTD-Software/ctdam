@@ -12,6 +12,7 @@ from ctdam.qc.qartod import (
     qartod_to_seadatanet,
     run_qartod_qc,
 )
+from ctdam.qc.station import check_station, position_flag, start_time_flag
 
 NAN = float("nan")
 
@@ -464,3 +465,88 @@ def test_flow_meter_interval_check():
     assert ds.temperature_qc.values.tolist() == expected
     assert ds.conductivity_qc.values.tolist() == expected
     assert ds.oxygen_qc.values.tolist() == expected
+
+
+def test_manual_flags_override_and_survive_qartod():
+    ds = _dataset(
+        pressure=[1, 2, 3, 4],
+        temperature=[[10, 10], [10, 10], [10, 10], [50, 10]],
+    )
+    config = {"temperature": {"gross_range_test": {"fail_span": [-2.5, 40]}}}
+    run_qartod_qc(ds, config)
+    expected = [[2, 2], [2, 2], [2, 2], [4, 2]]
+    assert ds.temperature_qc.values.tolist() == expected
+
+    # a mask without sensor dimension flags both sensors
+    ds.qc.set_flag("temperature", 4, ds.pressure < 2, "surface soak")
+    # expert decides the high value is fine
+    primary_bottom = (ds.pressure == 4) & (ds.sensor == "primary")
+    ds.qc.set_flag("temperature", 1, primary_bottom, "checked")
+    expected = [[4, 4], [2, 2], [2, 2], [1, 2]]
+    assert ds.temperature_qc.values.tolist() == expected
+
+    run_qartod_qc(ds, config)
+    assert ds.temperature_qc.values.tolist() == expected
+    entries = json.loads(ds.temperature_qc.attrs["manual_flags"])
+    assert [e["comment"] for e in entries] == ["surface soak", "checked"]
+
+    with pytest.raises(ValueError):
+        ds.qc.set_flag("temperature", 12, ds.pressure < 2)
+
+
+def test_manual_flags_create_flag_variable():
+    ds = _dataset(salinity=[7.0, 7.0, 7.0])
+    ds.qc.set_flag("salinity", 3, np.array([False, True, False]))
+    assert ds.salinity_qc.values.tolist() == [0, 3, 0]
+
+
+@pytest.mark.parametrize(
+    "position, flag",
+    [
+        ((54.1, 12.1), 2),
+        ((0, 0), 9),
+        ("", 9),
+        (None, 9),
+        ((None, None), 9),
+        ((95, 12), 4),
+        ((54, 200), 4),
+        ((40, 12), 3),
+    ],
+)
+def test_position_flag(position, flag):
+    assert position_flag(position, bbox=(9, 53, 31, 66))[0] == flag
+
+
+@pytest.mark.parametrize(
+    "start_time, flag",
+    [
+        ("2024-06-05 10:00:00", 2),
+        (1717581600.0, 2),
+        ("None", 9),
+        (None, 9),
+        ("garbage", 4),
+        ("1900-01-01", 4),
+        ("2999-01-01", 4),
+        ("2024-05-01 10:00:00", 3),
+    ],
+)
+def test_start_time_flag(start_time, flag):
+    period = ("2024-06-01", "2024-06-10")
+    assert start_time_flag(start_time, period)[0] == flag
+
+
+def test_station_accessor(caplog):
+    ds = xr.Dataset(attrs={"start_time": "None", "position": (0, 0)})
+    ds.qc.station()
+    assert ds.attrs["start_time_qc"] == 9
+    assert ds.attrs["position_qc"] == 9
+    assert "NMEA" in ds.attrs["station_qc_comment"]
+    assert "start time missing" in caplog.text
+
+    ds = xr.Dataset(
+        attrs={"start_time": "2024-06-05 10:00:00", "position": (54.1, 12.1)}
+    )
+    check_station(ds)
+    assert ds.attrs["start_time_qc"] == 2
+    assert ds.attrs["position_qc"] == 2
+    assert "station_qc_comment" not in ds.attrs
