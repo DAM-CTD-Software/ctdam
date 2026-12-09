@@ -126,15 +126,9 @@ temperature = ds["temperature"]
 print(ds["temperature"].attrs)
 ```
 
-### **3. Use xarray Accessors**
+### **3. Process your data**
 
 ```python
-# Plot a temperature profile
-ds.vis.profile("temperature")
-
-# Plot as interactive bokeh plot
-ds.vis.bokeh()
-
 # Bin data by depth
 ds.proc.bin
 
@@ -166,7 +160,25 @@ config you can also see, that the original Sea-Bird processing modules can
 be mixed with custom ones (airpressure) and all gsw functions
 (SA_from_SP_Baltic). Its also possible to use the original Sea-Bird processing binaries, as long as they are installed on your machine.
 
-### **4. Export to NetCDF**
+### **4. Quality control**
+
+Gross range and spike checks already run when a file is parsed. After
+processing, run the remaining automated checks and set flags by hand:
+
+```python
+# QARTOD tests (ioos_qc), results go into the SeaDataNet flags, e.g. temperature_qc
+ds.qc.qartod()
+# Check cast start time and position
+ds.qc.station()
+# Flag data by hand after visual inspection
+ds.qc.set_flag("salinity", 4, ds.pressure < 2, "surface soak")
+
+# Get flags or the data with certain flags
+ds.qc.flags("temperature")
+ds.qc.masked("temperature", keep_flags=[1, 2])
+```
+
+### **5. Export to NetCDF**
 
 ```python
 ds.to_netcdf("processed_ctd_data.nc")
