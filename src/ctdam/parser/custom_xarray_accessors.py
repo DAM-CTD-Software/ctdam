@@ -33,6 +33,7 @@ from ctdam.qc.qartod import (
     run_qartod_qc,
     select_config,
 )
+from ctdam.qc.station import check_station, position_flag
 
 logger = logging.getLogger(__name__)
 
@@ -426,6 +427,11 @@ class InputAccessor:
             if len(ds.attrs.get("position", [])) > 0:
                 shape = (self._ds.access.size,)
                 position = ds.attrs["position"]
+                flag, reason = position_flag(position)
+                if flag in (4, 9):
+                    logger.warning(
+                        f"TEOS-10 variables are unreliable: {reason}."
+                    )
                 self.parameter("latitude", np.full(shape, position[0]))
                 self.parameter("longitude", np.full(shape, position[1]))
             else:
@@ -1543,10 +1549,33 @@ class QCAccessor:
         tests = None if short_name == "aggregate" else [f"{short_name}_test"]
         return attach_qartod_results(self._ds, [var], tests)[name]
 
-    def set_flag(self, var, flag_value, where):
-        """Flag values matching a boolean mask, leaving data untouched."""
-        qc_var = self._flag_var(var)
-        self._ds[qc_var] = self._ds[qc_var].where(~where, flag_value)
+    def station(
+        self,
+        *,
+        bbox: tuple[float, float, float, float] | None = None,
+        period: tuple | None = None,
+        good_flag: int = 2,
+    ) -> xr.Dataset:
+        """
+        Check the start time and position of the cast.
+
+        Sets the attributes start_time_qc, position_qc (SeaDataNet flags)
+        and station_qc_comment, see ctdam.qc.station.check_station.
+
+        Parameters
+        ----------
+        bbox: tuple | None :
+            Expected region (lon_min, lat_min, lon_max, lat_max), positions
+            outside are flagged 3.
+        period: tuple | None :
+            Expected time span, e.g. the cruise dates, start times outside
+            are flagged 3.
+        good_flag: int :
+            SeaDataNet flag of passed checks.
+        """
+        return check_station(
+            self._ds, bbox=bbox, period=period, good_flag=good_flag
+        )
         return self._ds
 
     def edit_value(self, var, new_value, where, flag_value=4):

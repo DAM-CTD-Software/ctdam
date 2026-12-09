@@ -6,3 +6,4 @@ from ctdam.qc.qartod import (
     qartod_to_seadatanet,
     run_qartod_qc,
 )
+from ctdam.qc.station import check_station
