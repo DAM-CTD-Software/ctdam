@@ -55,6 +55,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
 
+      - name: Install HDF5 (no h5py wheels for 3.15 yet)
+        if: matrix.python-version == '3.15'
+        run: sudo apt-get update && sudo apt-get install -y libhdf5-dev pkg-config
+
       - name: Install dependencies
         run: uv sync --python ${{ matrix.python-version }} --extra test
 
