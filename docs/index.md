@@ -8,6 +8,7 @@
 :hidden:
 General usage <usage>
 xarray structure <xarray>
+Quality control <qc>
 Interactive jupyter notebook <notebook>
 Example Plot <plot>
 contributing
