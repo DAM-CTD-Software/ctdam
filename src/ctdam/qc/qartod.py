@@ -28,10 +28,12 @@ and secondary sensor of a parameter and flags both where they differ by
 more than ``suspect_threshold`` (or ``fail_threshold``).
 
 QARTOD flags are mapped to SeaDataNet flags and merged into the
-``<parameter>_qc`` variables ("worst flag wins"). The configuration of every
-applied test is recorded there as a ``qartod_<test>`` JSON attribute. The
-raw per-test flags are not stored, :func:`attach_qartod_results` recomputes
-them on demand in the ioos_qc netCDF layout.
+``<parameter>_qc`` variables ("worst flag wins"). Flags set with
+:func:`flag_manually` override them and are reapplied after every run.
+The configuration of every applied test is recorded there as a
+``qartod_<test>`` JSON attribute. The raw per-test flags are not stored,
+:func:`attach_qartod_results` recomputes them on demand in the ioos_qc
+netCDF layout.
 """
 
 from __future__ import annotations
@@ -348,7 +350,82 @@ def _merge_qartod_flags(
         qc.values,
         qartod_to_seadatanet(flags.transpose(*qc.dims).values, good_flag),
     )
+    _apply_manual_flags(qc)
     return qc
+
+
+def flag_manually(
+    ds: xr.Dataset,
+    parameter: str,
+    where: xr.DataArray | np.ndarray,
+    flag: int,
+    comment: str = "",
+) -> xr.DataArray:
+    """
+    Set SeaDataNet flags of a parameter by hand, e.g. after visual QC.
+
+    Manual flags override automatic ones, also downgrades like 4 to 1, and
+    are recorded as ``manual_flags`` JSON on the flag variable, so that
+    :func:`run_qartod_qc` reapplies them. A mask without the ``sensor``
+    dimension flags all sensors.
+
+    Parameters
+    ----------
+    ds: xr.Dataset :
+        The CTD dataset, modified in place.
+    parameter: str :
+        The parameter to flag, e.g. "salinity".
+    where: xr.DataArray | np.ndarray :
+        Boolean mask of the values to flag, e.g. ds.pressure < 2.
+    flag: int :
+        The SeaDataNet flag, 0 to 9.
+    comment: str :
+        Reason for the flag, stored with it.
+    """
+    if flag not in range(10):
+        raise ValueError(f"{flag} is not a SeaDataNet flag (0 to 9).")
+    qc = ds[_ensure_flag_variable(ds, parameter)]
+    if not isinstance(where, xr.DataArray):
+        where = xr.DataArray(np.asarray(where), dims=qc.dims[: np.ndim(where)])
+    mask = where.broadcast_like(qc).fillna(False).astype(bool)
+    index = np.flatnonzero(mask.transpose(*qc.dims).values)
+    if index.size == 0:
+        return qc
+    # store as [start, stop) ranges of the flattened flags
+    breaks = np.flatnonzero(np.diff(index) > 1)
+    starts = np.r_[index[0], index[breaks + 1]]
+    stops = np.r_[index[breaks], index[-1]] + 1
+    entries = json.loads(qc.attrs.get("manual_flags", "[]"))
+    entries.append(
+        {
+            "flag": int(flag),
+            "comment": comment,
+            "shape": list(qc.shape),
+            "ranges": [[int(a), int(b)] for a, b in zip(starts, stops)],
+        }
+    )
+    qc.attrs["manual_flags"] = json.dumps(entries)
+    _apply_manual_flags(qc)
+    return qc
+
+
+def _apply_manual_flags(qc: xr.DataArray):
+    """Write the manual flags recorded on a flag variable into it."""
+    entries = json.loads(qc.attrs.get("manual_flags", "[]"))
+    if not entries:
+        return
+    values = qc.values.copy()
+    flat = values.reshape(-1)
+    for entry in entries:
+        if tuple(entry["shape"]) != values.shape:
+            logger.warning(
+                f"{qc.name}: manual flag '{entry['comment']}' was set on "
+                f"shape {entry['shape']}, not {values.shape}. Skipping it."
+            )
+            continue
+        for start, stop in entry["ranges"]:
+            flat[start:stop] = entry["flag"]
+    qc.data = values
 
 
 def attach_qartod_results(

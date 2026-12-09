@@ -3,6 +3,7 @@ from ctdam.qc.qartod import (
     DEFAULT_QARTOD_CONFIG,
     PARSING_TESTS,
     attach_qartod_results,
+    flag_manually,
     qartod_to_seadatanet,
     run_qartod_qc,
 )

@@ -29,6 +29,7 @@ from ctdam.qc.qartod import (
     DEFAULT_QARTOD_CONFIG,
     PARSING_TESTS,
     attach_qartod_results,
+    flag_manually,
     flag_variable_name,
     run_qartod_qc,
     select_config,
@@ -1576,14 +1577,22 @@ class QCAccessor:
         return check_station(
             self._ds, bbox=bbox, period=period, good_flag=good_flag
         )
+
+    def set_flag(self, var, flag_value, where, comment: str = ""):
+        """
+        Flag values matching a boolean mask by hand, data stay untouched.
+
+        Manual flags override automatic ones and survive rerunning
+        qartod(). A mask without the sensor dimension flags all sensors,
+        e.g. set_flag("salinity", 4, ds.pressure < 2, "surface soak").
+        """
+        flag_manually(self._ds, var, where, flag_value, comment)
         return self._ds
 
-    def edit_value(self, var, new_value, where, flag_value=4):
+    def edit_value(self, var, new_value, where, flag_value=4, comment=""):
         """Correct/despike a value and flag it in the same call."""
-        qc_var = self._flag_var(var)
         self._ds[var] = self._ds[var].where(~where, new_value)
-        self._ds[qc_var] = self._ds[qc_var].where(~where, flag_value)
-        return self._ds
+        return self.set_flag(var, flag_value, where, comment)
 
     def masked(
         self,
