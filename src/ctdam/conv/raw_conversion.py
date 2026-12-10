@@ -4,7 +4,8 @@ import gsw
 import numpy as np
 import pandas as pd
 from scipy import stats
-from scipy.signal import savgol_filter
+
+from ctdam.conv.calculations import savgol
 
 
 def calculate_tau(temp, pressure, cal):
@@ -16,28 +17,6 @@ def calculate_tau(temp, pressure, cal):
 
     tau = tau20 * D0 * np.exp(D1 * pressure + D2 * (temp - 20))
     return tau
-
-
-def calculate_dvdt_window(volt, time_seconds, window_seconds=2.0):
-    """
-    Calculate dV/dt over a window as specified in SBE documentation.
-    If there are fewer than 2 points in the window (2s by default), dV/dt is set to zero.
-    """
-    # Convert the desired window length (in seconds) to samples
-    dt = np.mean(np.diff(time_seconds))
-    window_length = int(window_seconds / dt)
-
-    # window_length must be odd and >= polyorder + 2
-    if window_length % 2 == 0:
-        window_length += 1
-    window_length = max(window_length, 5)
-
-    # Compute the first derivative directly
-    dVdt = savgol_filter(
-        volt, window_length=window_length, polyorder=1, deriv=1, delta=dt
-    )
-
-    return dVdt
 
 
 def calculate_oxsol(temp, salinity):
@@ -220,28 +199,12 @@ def convert_sbe43_oxygen(
     )
 
     if apply_tau_correction:
+        # linear regression slope over window_size seconds
+        dvdt_values = savgol(voltage, sample_interval, window_size, deriv=1)
+        # as in the old ParameterMapping, no dV/dt at the profile ends
         scans_per_side = floor(window_size / 2 / sample_interval)
-
-        for i in range(scans_per_side, len(voltage) - scans_per_side):
-            ox_subset = voltage[i - scans_per_side : i + scans_per_side + 1]
-
-            time_subset = np.arange(
-                0,
-                len(ox_subset) * sample_interval,
-                sample_interval,
-                dtype=float,
-            )
-
-            # Same regression as in old ParameterMapping
-            x_mean = np.mean(time_subset)
-            y_mean = np.mean(ox_subset)
-
-            cov = np.sum((time_subset - x_mean) * (ox_subset - y_mean))
-
-            var = np.sum((time_subset - x_mean) ** 2)
-            slope = cov / var
-
-            dvdt_values[i] = slope
+        dvdt_values[:scans_per_side] = 0
+        dvdt_values[len(voltage) - scans_per_side :] = 0
 
     # Hysteresis correction
     corrected_voltage = np.asarray(voltage, dtype=float).copy()
