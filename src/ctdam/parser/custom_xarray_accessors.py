@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from ctdam import PARAMETER_MAPPING, SBS_NAME_MAPPING
+from ctdam import PARAMETER_MAPPING
 from ctdam.conv.pressure_rating import guess_pressure_rating
 from ctdam.exceptions import BinnedDataError
 from ctdam.parser.seabird_data_files import BottleLogFile
@@ -207,20 +207,16 @@ class InputAccessor:
         data: np.ndarray :
             The data of the new parameter
         """
-        if name in PARAMETER_MAPPING.keys():
-            basic_name = name
-            try:
-                cf_name = PARAMETER_MAPPING[name]["cf"]["name"]
-            except KeyError:
-                return
-        elif name in SBS_NAME_MAPPING.keys():
-            basic_name = SBS_NAME_MAPPING[name]["base"]
-            try:
-                cf_name = SBS_NAME_MAPPING[name]["cf"]["name"]
-            except KeyError:
-                return
-        else:
+        if "cf" not in PARAMETER_MAPPING.get(name, {}):
             return
+        basic_name = name
+        cf = PARAMETER_MAPPING[name]["cf"]
+        cf_name = cf.get("name")
+        attrs = {"units": cf["unit"]}
+        if cf_name:
+            attrs["standard_name"] = cf_name
+        else:
+            attrs["long_name"] = cf["long_name"]
         # no dual sensors or quality flags
         if (not with_qc_flag) or (
             basic_name
@@ -228,16 +224,10 @@ class InputAccessor:
                 "flag",
                 "latitude",
                 "longitude",
+                "descent_rate",
             ]
         ):
-            self._ds[basic_name] = (
-                (self._ds.access.dims[0],),
-                data,
-                {
-                    "standard_name": cf_name,
-                    "units": PARAMETER_MAPPING[basic_name]["cf"]["unit"],
-                },
-            )
+            self._ds[basic_name] = ((self._ds.access.dims[0],), data, attrs)
             return
         ancillary_variable_name = f"{basic_name}_qc"
         if basic_name in self._ds.data_vars:
@@ -254,17 +244,9 @@ class InputAccessor:
         else:
             dims = (self._ds.access.dims[0],)
             ancillary_variable = np.zeros((len(data)), dtype="i1")
-        parameter_attrs = {
-            "standard_name": cf_name,
-            "units": PARAMETER_MAPPING[basic_name]["cf"]["unit"],
-            "ancillary_variables": ancillary_variable_name,
-        }
+        attrs["ancillary_variables"] = ancillary_variable_name
 
-        self._ds[basic_name] = (
-            dims,
-            data,
-            parameter_attrs,
-        )
+        self._ds[basic_name] = (dims, data, attrs)
 
         self._ds[ancillary_variable_name] = (
             dims,

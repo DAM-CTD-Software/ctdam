@@ -350,6 +350,18 @@ metainfo = "salt water, m"
 name = "depth"
 unit = "m"
 
+[descent_rate]
+[descent_rate.seabird]
+shortname = "dz/dtM"
+longinfo = "Descent Rate [m/s]"
+name = "Descent Rate"
+unit = "m/s"
+metainfo = "dz/dtM"
+# no CF standard name
+[descent_rate.cf]
+long_name = "descent rate"
+unit = "m s-1"
+
 [flag]
 [flag.seabird]
 shortname = "flag"

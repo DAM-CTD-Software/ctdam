@@ -44,7 +44,8 @@ def test_cnv_export_adds_missing_flag(tmp_path):
 
 def test_cnv_xarray_parsing(ds, create_files):
     for var in ds.data_vars:
-        assert "standard_name" in ds[var].attrs
+        # descent_rate has no CF standard name
+        assert {"standard_name", "long_name"} & set(ds[var].attrs)
         if "qc" in var:
             assert "flag_values" in ds[var].attrs
         else:

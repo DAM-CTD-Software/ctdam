@@ -12,6 +12,7 @@ import xarray as xr
 
 from ctdam import PARAMETER_MAPPING, SBS_NAME_MAPPING
 from ctdam.conv import raw_conversion
+from ctdam.conv.calculations import descent_rate
 from ctdam.conv.unit_conversion import (
     get_potential_density,
     oxygen_mlperl_to_umolperkg,
@@ -1382,6 +1383,21 @@ def parse(
 
     if "flow_meter" in ds and "time" in ds:
         apply_flow_meter_interval_check(ds)
+
+    # replaces Sea-Bird's dz/dtM of unbinned files, binned ones keep theirs
+    window_size = 2 * ds.access.sample_rate
+    if (
+        "pressure" in ds.data_vars
+        and not ds.access.binned
+        and 3 <= window_size < ds.access.size
+    ):
+        latitude = (ds.attrs.get("position") or (0, 0))[0] or 0
+        ds.add.parameter(
+            "descent_rate",
+            descent_rate(
+                ds.pressure.values, latitude, 1 / ds.access.sample_rate
+            ),
+        )
 
     # uncertainty handling for cnv and hex files. can later be extended to other file types
     if suffix == "cnv" or suffix == "hex":

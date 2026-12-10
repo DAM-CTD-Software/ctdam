@@ -1,3 +1,4 @@
+import gsw
 import numpy as np
 from scipy.signal import savgol_filter
 
@@ -34,7 +35,8 @@ def savgol(
     -------
     The smoothed data or its derivative.
     """
-    half_window = int(np.floor(window_seconds / 2 / sample_interval))
+    # round, as sample intervals from file headers are rounded (0.0416667 s)
+    half_window = int(round(window_seconds / sample_interval)) // 2
     return savgol_filter(
         data,
         window_length=2 * half_window + 1,
@@ -42,3 +44,31 @@ def savgol(
         deriv=deriv,
         delta=sample_interval,
     )
+
+
+def descent_rate(
+    pressure: np.ndarray,
+    latitude: float,
+    sample_interval: float,
+    window_seconds: float = 2.0,
+) -> np.ndarray:
+    """
+    Descent rate of the CTD in m/s, positive downwards.
+
+    Linear regression of the depth over a moving window, like the Sea-Bird
+    descent rate (dz/dtM). The latitude only changes the depth by up to
+    0.5 %.
+
+    Parameters
+    ----------
+    pressure: np.ndarray
+        Pressure, in dbar.
+    latitude: float
+        Latitude, in degrees north.
+    sample_interval: float
+        Time between two samples, in seconds.
+    window_seconds: float
+        Width of the regression window, in seconds.
+    """
+    depth = -gsw.z_from_p(pressure, latitude)
+    return savgol(depth, sample_interval, window_seconds, deriv=1)
