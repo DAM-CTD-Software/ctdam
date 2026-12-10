@@ -33,17 +33,17 @@ def form_sbs_name_lookup() -> dict:
             if "primary" in parameter["seabird"]:
                 out_dict[parameter["seabird"]["primary"]["shortname"]] = {
                     "base": name,
-                    "cf": parameter["cf"]["name"],
+                    "cf": parameter["cf"].get("name"),
                 }
                 out_dict[parameter["seabird"]["secondary"]["shortname"]] = {
                     "base": name,
-                    "cf": parameter["cf"]["name"],
+                    "cf": parameter["cf"].get("name"),
                 }
             else:
                 try:
                     out_dict[parameter["seabird"]["shortname"]] = {
                         "base": name,
-                        "cf": parameter["cf"]["name"],
+                        "cf": parameter["cf"].get("name"),
                     }
                 except KeyError:
                     # different seabird units present
@@ -52,7 +52,7 @@ def form_sbs_name_lookup() -> dict:
                             parameter["seabird"][unit]["primary"]["shortname"]
                         ] = {
                             "base": name,
-                            "cf": parameter["cf"]["name"],
+                            "cf": parameter["cf"].get("name"),
                         }
 
                         out_dict[
@@ -61,7 +61,7 @@ def form_sbs_name_lookup() -> dict:
                             ]
                         ] = {
                             "base": name,
-                            "cf": parameter["cf"]["name"],
+                            "cf": parameter["cf"].get("name"),
                         }
 
         except KeyError:
