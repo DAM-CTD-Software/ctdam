@@ -8,10 +8,10 @@ import pandas as pd
 import xarray as xr
 from scipy import signal
 from scipy.ndimage import convolve1d
-from scipy.signal import butter, filtfilt
 from scipy.signal.windows import boxcar, triang
 
 from ctdam import PARAMETER_MAPPING
+from ctdam.conv.calculations import savgol
 from ctdam.exceptions import MissingParameterError
 from ctdam.proc.module import Module
 
@@ -19,7 +19,23 @@ logger = logging.getLogger(__name__)
 
 
 class LoopRemoval(Module):
-    """Flags pressure loops caused by ship heave."""
+    """
+    Flags pressure loops caused by ship heave, and the wake of the CTD.
+
+    A scan is flagged when
+
+    - the CTD is too slow: its descent rate is below ``mean_speed_percent``
+      of the mean descent rate over ``mean_window`` seconds (after the
+      method of Dr. Jens Faber, IOW),
+    - or it measures water that was already sampled: the pressure, smoothed
+      over 1 s, is not above its previous maximum minus ``delta`` (dbar),
+
+    and for ``delay`` seconds after each flagged stretch, while the sensors
+    are still in the water disturbed by the CTD.
+
+    Uses the descent rate calculated on parsing. The upcast is flagged
+    completely.
+    """
 
     synonyms = ["deloop", "loopedit"]
 
@@ -30,142 +46,84 @@ class LoopRemoval(Module):
         self,
         ds: xr.Dataset,
         arguments: dict = {},
-        default_values: dict = {},
+        default_values: dict = {
+            "delta": 0.05,
+            "mean_speed_percent": 20,
+            "mean_window": 10,
+            "delay": 2,
+        },
     ) -> xr.Dataset:
         return super().__call__(ds, arguments, default_values)
 
     def transformation(self) -> bool:
+        for parameter in ("pressure", "descent_rate"):
+            if not self._check_parameter_existence(parameter):
+                raise MissingParameterError(self.name, parameter)
+        self.check_whether_working_on_binned_data()
+        for removed in ("use_jens", "method"):
+            if removed in self.arguments:
+                raise ValueError(
+                    f"LoopRemoval has no option '{removed}' anymore, it "
+                    "always combines the descent rate and pressure checks."
+                )
+
+        flags = self.loop_flags(
+            pressure=self.ds.pressure.values,
+            descent_rate=self.ds.descent_rate.values,
+            sample_interval=1 / self.sample_rate,
+            **self.arguments,
+        )
+        self.handle_new_flags(flags)
+        return True
+
+    @staticmethod
+    def loop_flags(
+        pressure: np.ndarray,
+        descent_rate: np.ndarray,
+        sample_interval: float,
+        delta: float = 0.05,
+        mean_speed_percent: float = 20,
+        mean_window: float = 10,
+        delay: float = 2,
+    ) -> np.ndarray:
         """
-        Calls the loop removal function and handles the resulting flag values
-        for array truncation.
+        Flags of loops and the wake of the CTD, see LoopRemoval.
+
+        Parameters
+        ----------
+        pressure: np.ndarray
+            Pressure, in dbar
+        descent_rate: np.ndarray
+            Descent rate, positive downwards
+        sample_interval: float
+            Time between two scans, in seconds
+        delta: float
+            Pressure decrease that still counts as noise, in dbar
+        mean_speed_percent: float
+            Percentage of the mean descent rate below which the CTD is too
+            slow
+        mean_window: float
+            Window of the mean descent rate, in seconds
+        delay: float
+            Seconds to flag after each flagged stretch
 
         Returns
         -------
-        A boolean to indicate the success of the operation.
-
+        A boolean array, True for flagged scans.
         """
-        if not self._check_parameter_existence("pressure"):
-            raise MissingParameterError(self.name, "pressure")
+        # pressure noise at 24 Hz exceeds the descent per scan, so check
+        # reversals on smoothed pressure
+        smooth_pressure = savgol(pressure, sample_interval, 1)
+        previous_max = np.fmax.accumulate(np.r_[-np.inf, smooth_pressure[:-1]])
+        reversal = smooth_pressure <= previous_max - delta
 
-        self.check_whether_working_on_binned_data()
+        mean_rate = savgol(descent_rate, sample_interval, mean_window)
+        too_slow = descent_rate < mean_rate * mean_speed_percent / 100
 
-        pressure = self.ds.pressure.data
-        use_jens = self.arguments.pop("use_jens", False)
-
-        if use_jens:
-            flag_array = self.jens_loop_removal(
-                pressure=pressure,
-                sample_interval=1 / self.sample_rate,
-                **self.arguments,
-            )
-        else:
-            flag_array = self.time_dependent_loop_removal(
-                pressure=pressure, delta=0.01
-            )
-
-        self.handle_new_flags(flag_array)
-
-        return True
-
-    def time_dependent_loop_removal(
-        self,
-        pressure: np.ndarray,
-        delta: float,
-    ) -> np.ndarray:
-        """
-        Flag samples where pressure does not increase strictly with time.
-        Optionally leaves some room for minor fluctuations.
-
-        A sample is flagged when its pressure does not surpass the maximum
-        pressure of every previous measurement (excluding possible minor fluctuations).
-
-        Note take time itself is not required as an arugment as each entry is taken at a discrete timestep
-        i.e. relative time can be easily induced
-
-        Parameters
-
-        ----------
-        pressure: np.ndarray
-            Array of vertical axis values
-        delta: float
-            Value that take minor fluctuations into account
-        """
-        flag_bool = np.zeros(len(pressure), dtype=bool)
-        current_max = pressure[0]
-        for i in range(1, len(pressure)):
-            if pressure[i] <= current_max - delta:
-                flag_bool[i] = True
-            else:
-                current_max = pressure[i]
-        return flag_bool
-
-    def jens_loop_removal(
-        self,
-        pressure: np.ndarray,
-        sample_interval: float,
-        precut_period: int = 5,
-        cut_period: int = 10,
-        mean_speed_percent: int = 20,
-        delay: int = 2,
-        filter_order: int = 4,
-    ):
-        """
-        Flag loops in CTD data caused by ship heave.
-        Credit: Dr. Jens Faber, IOW.
-
-        Parameters
-        ----------
-        pressure: np.ndarray
-            Array of vertical axis values
-        sample_interval: float
-            The interval the data has been sampled with
-        precut_period: int
-            Cutoff period for the pressure (Default value = 5)
-        cut_period: int
-            Cutoff period for the main filter (Default value = 10)
-        mean_speed_percent: int
-            Percentage of filtered velocity to use as a threshold (Default value = 20)
-        delay: int
-            Delay (Default value = 2)
-        filter_order: int
-            Order of the Butterworth filter (Default value = 4)
-        """
-        warnings.warn(
-            "LoopRemoval is still in an experimental state. Be cautious with the results."
-        )
-        # Compute vertical velocity
-        velocity = np.gradient(pressure) / sample_interval
-
-        # Pre-filtering: Low-pass Butterworth filter
-        b, a = butter(
-            filter_order, 2 * sample_interval / precut_period, btype="low"
-        )
-        # Pad the signal
-        velocity_padded = np.pad(velocity, (3, 3), mode="edge")
-        velocity_filt_pre = filtfilt(b, a, velocity_padded)
-        # Remove padding
-        velocity_filt_pre = velocity_filt_pre[3:-3]
-
-        # Main filtering: Low-pass Butterworth filter
-        b, a = butter(
-            filter_order, 2 * sample_interval / cut_period, btype="low"
-        )
-        # Pad the signal
-        velocity_padded = np.pad(velocity_filt_pre, (3, 3), mode="edge")
-        velocity_filt = filtfilt(b, a, velocity_padded)
-        # Remove padding
-        velocity_filt = velocity_filt[3:-3]
-
-        # Flag data where velocity is below the threshold
-        flag_bool = velocity < (velocity_filt * mean_speed_percent / 100)
-
-        # Shift the flag array to account for delay
-        sample_shift = int(round(delay / sample_interval))
-        flag_bool = np.roll(flag_bool, sample_shift)
-        # Ensure no flags are set before the delay
-        flag_bool[:sample_shift] = False
-
-        return flag_bool
+        # flag a scan if any scan in the previous `delay` seconds is flagged
+        flags = reversal | too_slow
+        wake = int(round(delay / sample_interval)) + 1
+        return np.convolve(flags, np.ones(wake))[: flags.size] > 0
 
 
 class AlignCTD(Module):

@@ -11,6 +11,7 @@ from conftest import (
     test_cnv,
 )
 
+from ctdam.conv.calculations import descent_rate
 from ctdam.exceptions import BinnedDataError
 from ctdam.parser.read_ctd_data import parse
 from ctdam.parser.seabird_data_files import BottleFile, BottleLogFile
@@ -176,32 +177,46 @@ def test_cell_tm(ds, create_files):
     )
 
 
-def test_new_loop_flags(ds, create_files):
-    pre_ds = ds.copy(deep=True)
-    new_ds = LoopRemoval()(
-        ds=ds,
-        arguments={},
+def test_loop_removal(create_files):
+    for file in cnv_path.glob("*.cnv"):
+        ds = parse(file)
+        if "descent_rate" not in ds:
+            continue
+        ds = LoopRemoval()(ds=ds)
+        if create_files:
+            ds.export.to_cnv(f"loopremoval_{ds.attrs['path_to_source_file']}")
+        flags = ds.flag.values.astype(bool)
+        assert flags.any(), file.name
+        # a cast that is only a station hold is flagged completely
+        if not flags.all():
+            assert BinAvg()(ds=ds).access.binned
+
+
+def test_loop_flags():
+    dt = 1 / 24
+    time = np.arange(0, 100, dt)
+    # 1 m/s with a winch stop at 30 to 40 s and a heave loop at 60 to 64 s
+    pressure = np.interp(time, [0, 30, 40, 100], [0, 30, 30, 90])
+    pressure -= np.where(
+        (time > 60) & (time < 64), 3 * np.sin(np.pi * (time - 60) / 4), 0
     )
-    if create_files:
-        new_ds.export.to_cnv(
-            f"loopremoval_{new_ds.attrs['path_to_source_file']}"
-        )
-    assert_different_np_array(pre_ds.flag.data, new_ds.flag.data, new_ds)
+    pressure += np.random.default_rng(0).normal(0, 0.03, time.size)
+    flags = LoopRemoval.loop_flags(
+        pressure=pressure,
+        descent_rate=descent_rate(pressure, 54, dt),
+        sample_interval=dt,
+    )
+    assert not flags[(time > 5) & (time < 28)].any()
+    assert flags[(time > 31) & (time < 41)].all()
+    assert not flags[(time > 45) & (time < 58)].any()
+    # back at the previous maximum after about 2.7 s, plus 2 s of wake
+    assert flags[(time > 60.5) & (time < 64)].all()
+    assert not flags[(time > 66) & (time < 99)].any()
 
 
-def test_time_dependent_loop_removal():
-
-    module = LoopRemoval()
-    # strictly increasing — nothing should be flagged
-    pressure = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 4.01])
-    flags = module.time_dependent_loop_removal(pressure=pressure, delta=0.0)
-    assert not flags.any()
-
-    # loop at index 3: should be flagged
-    pressure = np.array([0.0, 1.0, 3.0, 2.0, 4.0])
-    flags = module.time_dependent_loop_removal(pressure=pressure, delta=0.0)
-    assert flags[3]
-    assert not flags[[0, 1, 2, 4]].any()
+def test_loop_removal_old_arguments(ds):
+    with pytest.raises(ValueError):
+        LoopRemoval()(ds=ds, arguments={"use_jens": True})
 
 
 def test_bottle_output_parsing(tmp_path, create_files):
