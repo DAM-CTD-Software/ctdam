@@ -3,19 +3,26 @@ import warnings
 from typing import Literal, Tuple
 
 import numpy as np
-from scipy.signal import find_peaks, find_peaks_cwt, savgol_filter
+from scipy.signal import find_peaks, find_peaks_cwt
+
+from ctdam.conv.calculations import savgol
 
 logger = logging.getLogger(__name__)
 
 
-def smoothing(x: np.ndarray) -> np.ndarray:
+def smoothing(x: np.ndarray, sample_interval: float = 1 / 24) -> np.ndarray:
     """
     Basic filtering function for pressure values.
+
+    Savitzky-Golay filter of order 3 over 1/40 of the data, but at least 500
+    and at most 2000 scans. Shorter data use smaller windows.
 
     Parameters
     ----------
     x: np.ndarray
         The pressure array
+    sample_interval: float
+        Time between two scans, in seconds
 
     Returns
     -------
@@ -36,7 +43,9 @@ def smoothing(x: np.ndarray) -> np.ndarray:
         25,
     ]:
         try:
-            return savgol_filter(x, window_length=window, polyorder=3)
+            return savgol(
+                x, sample_interval, window * sample_interval, polyorder=3
+            )
         except ValueError:
             continue
     return x
@@ -53,6 +62,7 @@ def get_cast_borders(
     win_size_divisor: int = 500,
     min_velocity_quotient: int = 15,
     min_velocity: float = 0.045,
+    sample_interval: float = 1 / 24,
 ) -> dict:
     """
     Calculates start and end points of one CTD cast.
@@ -84,6 +94,8 @@ def get_cast_borders(
         Downcast_start: Minimum velocity cut-off (Default value = 15)
     min_velocity: float
         Downcast_start: Minimum velocity cut-off (Default value = 0.045)
+    sample_interval: float
+        Time between two scans, in seconds (Default value = 1/24)
 
     Returns
     -------
@@ -94,7 +106,7 @@ def get_cast_borders(
         raise ValueError(f"Unknown cast type: {cast}")
 
     # calculate first and second derivative
-    smoothed_pressure = smoothing(pressure)
+    smoothed_pressure = smoothing(pressure, sample_interval)
     maximum_pressure_index = np.nanargmax(smoothed_pressure)
     pressure_to_max = smoothed_pressure[:maximum_pressure_index]
 
@@ -106,7 +118,9 @@ def get_cast_borders(
     }
 
     try:
-        first_derivative = smoothing(np.gradient(pressure_to_max) * 24)
+        first_derivative = smoothing(
+            np.gradient(pressure_to_max) / sample_interval, sample_interval
+        )
     except ValueError:
         out_dict["down_start"] = 0
         out_dict["down_end"] = maximum_pressure_index
@@ -114,10 +128,14 @@ def get_cast_borders(
             raise ValueError("Could not determine upcast borders.")
         return out_dict
 
-    second_derivative = smoothing(np.gradient(first_derivative))
+    second_derivative = smoothing(
+        np.gradient(first_derivative), sample_interval
+    )
 
     if remove_soaking:
-        _, out_dict["soak_end"] = soaking_detection(pressure)
+        _, out_dict["soak_end"] = soaking_detection(
+            pressure, sample_interval=sample_interval
+        )
 
     out_dict["down_end"] = get_downcast_end(
         smoothed_pressure, first_derivative, second_derivative
@@ -146,6 +164,7 @@ def get_cast_borders(
                 down_start=out_dict["down_start"],
                 soak_end=out_dict["soak_end"],
                 min_speed=min_velocity,
+                sample_interval=sample_interval,
             )
 
     # last sanity check
@@ -389,6 +408,7 @@ def soaking_detection(
     window_size: int = 140,
     negative_speed_threshold: float = -2.5,
     plateau_pressure_delta: float = 1.0,
+    sample_interval: float = 1 / 24,
 ) -> tuple[int, int]:
     """
     The start and end of the soaking window.
@@ -406,18 +426,20 @@ def soaking_detection(
         Treshold for when the movement of the cast is considered to be going actively up
     plateau_pressure_delta: float
         Minimum increase in pressure required before the cast is considered to have left the plateau after an upward movement.
+    sample_interval: float
+        Time between two scans, in seconds
 
     Returns
     -------
     Tuple with start and end point of the soaking.
     """
 
-    smoothed = smoothing(pressure)
+    smoothed = smoothing(pressure, sample_interval)
 
     if len(smoothed) < 2:
         return 0, 0
 
-    speed = np.gradient(smoothed) * 24
+    speed = np.gradient(smoothed) / sample_interval
 
     max_idx = np.nanargmax(smoothed)
     smoothed = smoothed[:max_idx]
@@ -498,6 +520,7 @@ def combine_downcast_start(
     soak_end: int,
     min_speed: float = 0.045,
     window_size: int = 120,
+    sample_interval: float = 1 / 24,
 ) -> int:
     """
     Combines the results of soaking_detection() and get_downcast_start().
@@ -516,18 +539,20 @@ def combine_downcast_start(
     window_size: int
         Size of the window that must satisfy the minimum speed criterion
         when checking for a stable downcast.
+    sample_interval: float
+        Time between two scans, in seconds
 
     Returns
     -------
     The final downcast start index.
     """
 
-    smoothed = smoothing(pressure)
+    smoothed = smoothing(pressure, sample_interval)
 
     if len(smoothed) < 2:
         return int(soak_end)
 
-    speed = np.gradient(smoothed) * 24
+    speed = np.gradient(smoothed) / sample_interval
     max_idx = int(np.nanargmax(smoothed))
 
     down_start = int(down_start)

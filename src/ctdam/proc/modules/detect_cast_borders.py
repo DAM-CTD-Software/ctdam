@@ -40,6 +40,7 @@ class CastBorders(Module):
         borders = get_cast_borders(
             pressure=pressure,
             cast=cast_type,
+            sample_interval=1 / self.sample_rate,
             **self.arguments,
         )
 
