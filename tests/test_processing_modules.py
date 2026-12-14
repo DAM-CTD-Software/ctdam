@@ -249,17 +249,18 @@ def test_bottle_output_parsing(tmp_path, create_files):
     assert btl.df.shape[0] == 4 * 7
 
 
-def test_cast_borders_module(ds):
-
-    result = CastBorders()(ds=ds, arguments={})
-
-    assert "castborders" in result.meta.provenance.keys()
-    assert "down_start" in result.meta.provenance["castborders"]
-    assert "down_end" in result.meta.provenance["castborders"]
-    assert (
-        result.meta.provenance["castborders"]["down_start"]
-        < result.meta.provenance["castborders"]["down_end"]
-    )
+def test_cast_borders_module():
+    for file in cnv_path.glob("*.cnv"):
+        ds = parse(file)
+        if "descent_rate" not in ds:
+            continue
+        borders = CastBorders()(ds=ds).meta.provenance["castborders"]
+        down_start = int(borders["down_start"])
+        down_end = int(borders["down_end"])
+        assert down_start < down_end, file.name
+        # the downcast ends at the deepest point, pressure noise is 0.03 dbar
+        pressure = ds.pressure.values
+        assert pressure[down_end] > np.nanmax(pressure) - 0.2, file.name
 
 
 def test_bottles_after_cast_border_crop():

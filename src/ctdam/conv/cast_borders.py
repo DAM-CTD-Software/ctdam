@@ -112,7 +112,7 @@ def get_cast_borders(
 
     out_dict = {
         "down_start": 0,
-        "down_end": maximum_pressure_index,
+        "down_end": get_downcast_end(pressure, sample_interval),
         "up_start": maximum_pressure_index,
         "up_end": pressure.shape[0],
     }
@@ -122,8 +122,6 @@ def get_cast_borders(
             np.gradient(pressure_to_max) / sample_interval, sample_interval
         )
     except ValueError:
-        out_dict["down_start"] = 0
-        out_dict["down_end"] = maximum_pressure_index
         if cast == "up":
             raise ValueError("Could not determine upcast borders.")
         return out_dict
@@ -136,10 +134,6 @@ def get_cast_borders(
         _, out_dict["soak_end"] = soaking_detection(
             pressure, sample_interval=sample_interval
         )
-
-    out_dict["down_end"] = get_downcast_end(
-        smoothed_pressure, first_derivative, second_derivative
-    )
 
     if cast in ("full", "down"):
         (
@@ -193,7 +187,6 @@ def get_cast_borders(
             RuntimeWarning,
         )
         out_dict["down_start"] = 0
-        out_dict["down_end"] = maximum_pressure_index
 
     if cast in ("up", "full"):
         out_dict["up_start"] = get_upcast_start(
@@ -206,49 +199,27 @@ def get_cast_borders(
     return out_dict
 
 
-def get_downcast_end(
-    smoothed_pressure: np.ndarray,
-    first_derivative: np.ndarray,
-    second_derivative: np.ndarray,
-) -> int:
+def get_downcast_end(pressure: np.ndarray, sample_interval: float) -> int:
     """
     Gets the downcast end point of a given cast.
 
-    Either returns the first pressure index, that is 2 dbar below the
-    global pressure maximum or the second derivative maximum between the first
-    derivative minimum and the end point.
+    The downcast ends at the deepest point: the maximum of the pressure,
+    smoothed over 1 s (at least 3 scans) against the 24 Hz pressure noise.
+    Stops and the wake of the CTD at the bottom are left to LoopRemoval.
 
     Parameters
     ----------
-    smoothed_pressure: np.ndarray
-        Filtered pressure array
-    first_derivative: np.ndarray
-        All first derivatives of pressure
-    second_derivative: np.ndarray
-        All second derivatives of pressure
+    pressure: np.ndarray
+        Pressure array
+    sample_interval: float
+        Time between two scans, in seconds
+
     Returns
     -------
     The index of the end of the downcast.
     """
-    maximum_pressure_index = np.nanargmax(smoothed_pressure)
-    pressure_border = [
-        index
-        for index, value in enumerate(smoothed_pressure)
-        if value > (smoothed_pressure[maximum_pressure_index] - 2)
-    ]
-
-    if pressure_border:
-        lower_pressure_border = pressure_border[0]
-    else:
-        min_fd_index = np.nanargmin(first_derivative)
-        max_sd_index = np.nanargmax(second_derivative[min_fd_index:])
-        lower_pressure_border = max_sd_index + min_fd_index
-
-    try:
-        min_sd_index = np.nanargmin(second_derivative[lower_pressure_border:])
-    except Exception:
-        return int(maximum_pressure_index)
-    return int(min_sd_index + lower_pressure_border)
+    window = max(1, 3 * sample_interval)
+    return int(np.nanargmax(savgol(pressure, sample_interval, window)))
 
 
 def get_downcast_start(
