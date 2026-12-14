@@ -151,7 +151,7 @@ def test_wfilter(ds, create_files: bool):
             "oxygen",
             "fluorometer",
             "turbidity meter",
-            "par",
+            "par_biosphericallicorchelsea",
             "spar",
         ]:
             continue

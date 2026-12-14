@@ -210,7 +210,7 @@ class WFilter(Module):
                 "half_width": 1,
                 "offset": 0,
             },
-            "par": {
+            "par_biosphericallicorchelsea": {
                 "window_type": "median",
                 "window_width": 5,
                 "half_width": 1,
@@ -222,7 +222,7 @@ class WFilter(Module):
                 "half_width": 1,
                 "offset": 0,
             },
-            "flowmeter": {
+            "flow_meter": {
                 "window_type": "median",
                 "window_width": 5,
                 "half_width": 1,
@@ -250,6 +250,12 @@ class WFilter(Module):
             key.replace(" ", "").lower(): value
             for key, value in self.arguments.items()
         }
+        for key in self.arguments:
+            if key.replace(" ", "").lower() not in self.ds.data_vars:
+                logger.info(
+                    f"WFilter: no variable {key!r} in the data, "
+                    "setting ignored"
+                )
         new_arguments = {}
         for param, da in self.ds.data_vars.items():
             specific_kwargs = self.default_values.get(param, {})
