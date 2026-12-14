@@ -167,11 +167,12 @@ class ProcessingAccessor:
         A new, processed dataset, the input stays unchanged:
         ds = ds.proc.workflow()
         """
-        if not "modules" in other_settings.keys():
-            if isinstance(modules, list):
-                modules = {k: {} for k in modules}
-            other_settings["modules"] = modules
-        return Workflow(self._ds, other_settings).output
+        if isinstance(modules, list):
+            modules = {name: {} for name in modules}
+        # a new dict, as changing the default other_settings would keep the
+        # modules of the first call for all later ones
+        settings = {"modules": modules, **other_settings}
+        return Workflow(self._ds, settings).output
 
     @property
     def last(self) -> str:

@@ -172,7 +172,8 @@ def test_accessor_processing(ds):
     # repeated binning works, as ds and its accessor stay unbinned
     assert ds.proc.module("binavg").access.binned
     assert not ds.access.binned
-    assert ds.proc.module("binavg").access.binned
+    # runs binavg, not the modules of the earlier workflow call
+    assert ds.proc.workflow(["binavg"]).access.binned
 
 
 def test_wfilter(ds):
