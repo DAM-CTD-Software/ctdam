@@ -1060,7 +1060,7 @@ def _add_parameters(output_data, sst_ids, mapping, ds, logger):
 
             # Handle time coordinate
             if parameter_name == "timeU":
-                ds.coords["time"] = array
+                ds.coords["time"] = ("scan", array)
                 ds.attrs["start_time"] = array[0]
 
             # Extract position
