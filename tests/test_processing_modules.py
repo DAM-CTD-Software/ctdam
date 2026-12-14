@@ -12,7 +12,11 @@ from conftest import (
 )
 
 from ctdam.conv.calculations import descent_rate
-from ctdam.exceptions import BinnedDataError
+from ctdam.exceptions import (
+    BinnedDataError,
+    MissingParameterError,
+    NoDataError,
+)
 from ctdam.parser.read_ctd_data import parse
 from ctdam.parser.seabird_data_files import BottleFile, BottleLogFile
 from ctdam.proc.modules import (
@@ -107,6 +111,24 @@ def test_bin_avg(ds, create_files):
     assert parse_in.access.size == new_ds.access.size
     if not create_files:
         out_path.unlink()
+
+
+def test_bin_avg_errors():
+    # no pressure and no time coordinate, binning by depth still works
+    ds = parse(cnv_path / "SO300-2_063.cnv")
+    with pytest.raises(MissingParameterError):
+        BinAvg()(ds)
+    assert BinAvg()(ds, {"bin_variable": "depth"}).access.binned
+    # all scans flagged, e.g. a cast that is only a station hold
+    ds = parse(test_cnv)
+    ds["flag"][:] = 1
+    with pytest.raises(NoDataError):
+        BinAvg()(ds)
+    # all pressure values flagged bad
+    ds = parse(test_cnv)
+    ds["pressure_qc"][:] = 4
+    with pytest.raises(NoDataError):
+        BinAvg()(ds)
 
 
 def test_binavg_linear_interpolation():

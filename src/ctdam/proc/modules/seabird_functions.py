@@ -1,5 +1,6 @@
 import logging
 import warnings
+from pathlib import Path
 from typing import Dict
 
 import numpy as np
@@ -11,7 +12,7 @@ from scipy.signal.windows import boxcar, triang
 
 from ctdam import PARAMETER_MAPPING
 from ctdam.conv.calculations import savgol
-from ctdam.exceptions import MissingParameterError
+from ctdam.exceptions import MissingParameterError, NoDataError
 from ctdam.proc.module import Module
 
 logger = logging.getLogger(__name__)
@@ -536,48 +537,38 @@ class BinAvg(Module):
 
     def transformation(self) -> bool:
         self.check_whether_working_on_binned_data()
+        bin_variable = self.arguments["bin_variable"]
+        bin_size = self.arguments["bin_size"]
+        if bin_variable not in self.ds.variables:
+            raise MissingParameterError(self.name, bin_variable)
+        unit = PARAMETER_MAPPING[bin_variable]["cf"]["unit"]
+
         if self.arguments["remove_bad_flagged_data"]:
             ds = self.ds.where(self.ds["flag"] == 0.0, drop=True)
             ds.qc.remove_bad_data()
         else:
             ds = self.ds
+        # all scans flagged, e.g. a cast that is only a station hold, or all
+        # values of the bin variable flagged bad
+        if ds.access.size == 0 or ds[bin_variable].isnull().all():
+            raise NoDataError(Path(self.ds.attrs["path_to_source_file"]))
+        # binned data has no flag variable to write the flags back to
         self.flags = []
 
-        bin_variable = self.arguments["bin_variable"]
-        bin_size = self.arguments["bin_size"]
-
-        try:
-            unit = PARAMETER_MAPPING[bin_variable]["cf"]["unit"]
-        except KeyError as error:
-            logger.error(f"Unknown bin_variable {bin_variable!r}: {error}")
-            return False
-
-        if bin_variable not in self.ds.variables:
-            logger.error(
-                f"Could not bin {self.ds.attrs.get('path_to_source_file')}: "
-                f"bin variable {bin_variable!r} not present "
-                f"(available: {sorted(self.ds.variables)})"
-            )
-            return False
-
         bin_coord = f"{bin_variable}_bins"
-        try:
+        # average the time per bin, like the other variables
+        if "time" in ds.coords:
             ds = ds.reset_coords("time")
-            ds[bin_coord] = np.round(ds[bin_variable] / bin_size) * bin_size
-            ds = ds.set_coords(bin_coord)
-            ds = ds.groupby(bin_coord).mean()
-            drop_cols = [
-                c
-                for c in (bin_variable, f"{bin_variable}_qc", "flag")
-                if c in ds.variables
-            ]
-            ds = ds.drop_vars(drop_cols)
-            ds = ds.rename({bin_coord: bin_variable})
-        except Exception as error:
-            logger.exception(
-                f"Could not bin {self.ds.attrs.get('path_to_source_file')}: {error}"
-            )
-            return False
+        ds[bin_coord] = np.round(ds[bin_variable] / bin_size) * bin_size
+        ds = ds.set_coords(bin_coord)
+        ds = ds.groupby(bin_coord).mean()
+        drop_cols = [
+            c
+            for c in (bin_variable, f"{bin_variable}_qc", "flag")
+            if c in ds.variables
+        ]
+        ds = ds.drop_vars(drop_cols)
+        ds = ds.rename({bin_coord: bin_variable})
         ds.attrs["sample_rate"] = f"{bin_size} {unit}"
         # reset quality flags
         for var in ds.data_vars:
@@ -592,7 +583,7 @@ class BinAvg(Module):
         ds.qc.qartod(tests=["gross_range_test"])
 
         # check top bin for crazy outliers
-        if self.arguments.pop("check_surface_bin", True):
+        if self.arguments["check_surface_bin"]:
             surface_bin_status = False
             if self.top_bin_outlier(
                 ds.access.pandas_dataframe(cnv_compliant=True)
