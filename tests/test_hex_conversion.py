@@ -1,9 +1,9 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 import xarray as xr
 from conftest import base_path, cnv_path, hex_path
-import numpy as np
 from numpy.testing import assert_allclose
 
 from ctdam.parser.read_ctd_data import (
@@ -115,6 +115,13 @@ def test_sbe37_parsing():
     assert "conductivity" in ds
     assert "pressure" in ds
     assert len(ds.pressure) > 100
+
+
+def test_tob_parsing():
+    ds = parse(base_path / "other" / "IB051044.TOB")
+    # time is a coordinate along scan, not a dimension of its own
+    assert ds["time"].dims == ("scan",)
+    assert ds.proc.module("binavg").access.binned
 
 
 def test_srd_parsing():
