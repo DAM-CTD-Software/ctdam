@@ -7,7 +7,11 @@ from typing import List
 import xarray as xr
 from tqdm import tqdm
 
-from ctdam.exceptions import MissingParameterError
+from ctdam.exceptions import (
+    BinnedDataError,
+    MissingParameterError,
+    NoDataError,
+)
 from ctdam.parser import PARSEABLE_FILE_FORMATS
 from ctdam.parser.read_ctd_data import parse
 from ctdam.proc.workflow import Workflow
@@ -125,7 +129,7 @@ def process(
 def _process_item(a, proc_settings):
     try:
         return Workflow(a, proc_settings).output
-    except MissingParameterError as error:
+    except (MissingParameterError, BinnedDataError, NoDataError) as error:
         logger.error(
             f"Could not perform processing workflow on {a.attrs['path_to_source_file']}: {error}"
         )
