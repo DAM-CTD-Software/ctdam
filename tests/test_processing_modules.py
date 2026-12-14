@@ -36,8 +36,8 @@ def ds():
 
 def test_alignctd(ds):
     oxy = ds.oxygen.copy(deep=True)
-    ds.proc.module("alignctd")
-    assert_different_np_array(oxy, ds.oxygen.values, ds)
+    new_ds = ds.proc.module("alignctd")
+    assert_different_np_array(oxy, new_ds.oxygen.values, new_ds)
 
 
 def test_wildedit_geomar_logic(ds):
