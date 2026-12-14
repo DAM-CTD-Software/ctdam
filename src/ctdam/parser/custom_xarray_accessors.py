@@ -132,11 +132,7 @@ class ProcessingAccessor:
         A new, processed dataset, the input stays unchanged:
         ds = ds.proc.module("binavg")
         """
-        try:
-            module = map_proc_name_to_class(name)
-        except KeyError:
-            logger.error(f"Unknown module {name}, aborting.")
-            return
+        module = map_proc_name_to_class(name)
         return module(self._ds, arguments=arguments)
 
     def workflow(

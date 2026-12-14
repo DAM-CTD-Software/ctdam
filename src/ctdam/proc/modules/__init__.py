@@ -1,3 +1,5 @@
+import gsw
+
 from .air_pressure_correction import AirPressureCorrection
 from .bottle_file import BottleFile
 from .detect_cast_borders import CastBorders
@@ -37,12 +39,9 @@ def map_proc_name_to_class(module: str):
     -------
     A corresponding Module class.
     """
-    if module.lower() in proc_name_mapper.keys():
-        return proc_name_mapper[module]()
-    else:
-        try:
-            return GSWFunction(module)
-        except AttributeError:
-            raise ValueError(
-                f"Module {module} is not a known processing module."
-            )
+    if module.lower() in proc_name_mapper:
+        return proc_name_mapper[module.lower()]()
+    # any gsw function, e.g. "SA_from_SP_Baltic" (case-sensitive)
+    if callable(getattr(gsw, module, None)):
+        return GSWFunction(module)
+    raise ValueError(f"Module {module} is not a known processing module.")
