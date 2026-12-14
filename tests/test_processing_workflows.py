@@ -52,10 +52,7 @@ def test_gsw_xarray_workflow_processing(ds):
             "sigma0": {},
         }
     }
-    Workflow(
-        ds,
-        proc_settings,
-    )
+    ds = Workflow(ds, proc_settings).output
     assert "sigma_theta" in ds.data_vars
     assert_different_np_array(
         ds.sigma_theta.sel(sensor="primary"),

@@ -126,14 +126,18 @@ class ProcessingAccessor:
 
         arguments: dict :
             The arguments to run the module with
+
+        Returns
+        -------
+        A new, processed dataset, the input stays unchanged:
+        ds = ds.proc.module("binavg")
         """
         try:
             module = map_proc_name_to_class(name)
         except KeyError:
             logger.error(f"Unknown module {name}, aborting.")
             return
-        self._ds = module(self._ds, arguments=arguments)
-        return self._ds
+        return module(self._ds, arguments=arguments)
 
     def workflow(
         self,
@@ -157,14 +161,17 @@ class ProcessingAccessor:
 
         other_settings: dict :
             Additional processing workflow settings
+
+        Returns
+        -------
+        A new, processed dataset, the input stays unchanged:
+        ds = ds.proc.workflow()
         """
         if not "modules" in other_settings.keys():
             if isinstance(modules, list):
                 modules = {k: {} for k in modules}
             other_settings["modules"] = modules
-        wf = Workflow(self._ds, other_settings)
-        self._ds = wf.output
-        return wf.output
+        return Workflow(self._ds, other_settings).output
 
     @property
     def last(self) -> str:

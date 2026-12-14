@@ -147,17 +147,21 @@ def test_workflow_processing(ds, create_files, tmp_path):
 
 
 def test_accessor_processing(ds):
+    parsed = ds.copy(deep=True)
     try:
-        ds.proc.module("loopremoval")
+        new_ds = ds.proc.module("loopremoval")
     except (MissingParameterError, BinnedDataError):
         pytest.skip("Missing pressure.")
+    # processing returns a new dataset and never changes its input
+    assert_identical(ds, parsed)
+    ds = new_ds
     assert ds.proc.last == "loopremoval"
     assert ds.flag.sum() == int(
         ds.meta.provenance["loopremoval"]["bad_rows"].split()[0]
     )
 
     con = ds.conductivity.copy(deep=True)
-    ds.proc.workflow(["celltm"])
+    ds = ds.proc.workflow(["celltm"])
     assert ds.proc.last == "celltm"
     assert_different_np_array(con, ds.conductivity.data, ds)
 
@@ -165,14 +169,19 @@ def test_accessor_processing(ds):
         ds["SA"] = ds.gsw.SA_from_SP()
         assert "SA" in ds.data_vars
 
+    # repeated binning works, as ds and its accessor stay unbinned
+    assert ds.proc.module("binavg").access.binned
+    assert not ds.access.binned
+    assert ds.proc.module("binavg").access.binned
+
 
 def test_wfilter(ds):
     try:
         t = ds.salinity.copy(deep=True)
     except AttributeError:
         pytest.skip(f"No salinity in {ds.attrs['path_to_source_file']}")
-    ds.proc.module("wfilter")
-    assert_different_np_array(t, ds.salinity.data, ds)
+    new_ds = ds.proc.module("wfilter")
+    assert_different_np_array(t, new_ds.salinity.data, new_ds)
 
 
 def test_bottle_info_parsing():

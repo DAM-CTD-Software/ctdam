@@ -35,7 +35,6 @@ class Workflow:
         configuration: dict | Configuration,
         auto_run: bool = True,
     ) -> None:
-        self.original_input = ds.copy(deep=True)
         if isinstance(configuration, Configuration):
             self.config = configuration.data
         else:

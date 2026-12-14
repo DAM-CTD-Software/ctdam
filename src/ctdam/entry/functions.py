@@ -117,13 +117,9 @@ def process(
                 )
             )
     else:
-        if len(target_data) > 1:
-            return [Workflow(ds, proc_settings).output for ds in target_data]
-        elif len(target_data) == 1:
-            target_data[0].proc.workflow(other_settings=proc_settings)
-            return target_data
-        else:
+        if not target_data:
             raise TypeError("Could not determine processing target.")
+        return [Workflow(ds, proc_settings).output for ds in target_data]
 
 
 def _process_item(a, proc_settings):

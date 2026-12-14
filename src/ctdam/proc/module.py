@@ -20,6 +20,9 @@ class Module(ABC):
     interface. This includes parsing to .cnv output with correct handling of
     the metadata header.
 
+    A module never changes its input dataset, it works on a copy and returns
+    that: ds = Module()(ds)
+
     Parameters
     ----------
     input: Path | str | CnvFile | CTDData
@@ -46,7 +49,7 @@ class Module(ABC):
         default_values: dict = {},
     ) -> xr.Dataset:
         self.arguments = {**default_values, **arguments}
-        self.ds = ds
+        self.ds = ds.copy(deep=True)
         self.sample_rate = self.ds.access.sample_rate
         self.create_flag_array_if_missing()
         self.flags = self.ds.flag.data.astype(bool)
