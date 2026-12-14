@@ -170,10 +170,12 @@ def test_accessor_processing(ds):
         assert "SA" in ds.data_vars
 
     # repeated binning works, as ds and its accessor stay unbinned
-    assert ds.proc.module("binavg").access.binned
+    assert ds.proc.module("BinAvg").access.binned
     assert not ds.access.binned
     # runs binavg, not the modules of the earlier workflow call
     assert ds.proc.workflow(["binavg"]).access.binned
+    with pytest.raises(ValueError):
+        ds.proc.module("binavgg")
 
 
 def test_wfilter(ds):
