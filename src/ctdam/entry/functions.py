@@ -32,7 +32,7 @@ def process(
     other_settings: dict = {},
     use_multiprocessing: bool = True,
     **kwargs,
-) -> xr.Dataset | List[xr.Dataset]:
+) -> List[xr.Dataset | None]:
     """
     Run processing workflows on CTD data in file or memory form.
 
@@ -63,7 +63,8 @@ def process(
 
     Returns
     -------
-    A list of, or a single xarray Dataset.
+    A list of the processed datasets. A single cast raises its error, in a
+    batch failed casts are logged and returned as None.
     """
     # check and handle input appropiately
     input = Path(input) if isinstance(input, str) else input
@@ -104,10 +105,12 @@ def process(
         if isinstance(modules, list):
             modules = {k: {} for k in modules}
         proc_settings["modules"] = modules
-    # run workflow
-    #
-
-    if use_multiprocessing and len(target_data) > 1:
+    if not target_data:
+        raise TypeError("Could not determine processing target.")
+    # a single cast raises its error, a batch logs it and skips that cast
+    if len(target_data) == 1:
+        return [Workflow(target_data[0], proc_settings).output]
+    if use_multiprocessing:
         with multiprocessing.Pool() as pool:
             return list(
                 tqdm(
@@ -120,10 +123,7 @@ def process(
                     unit="cast",
                 )
             )
-    else:
-        if not target_data:
-            raise TypeError("Could not determine processing target.")
-        return [Workflow(ds, proc_settings).output for ds in target_data]
+    return [_process_item(ds, proc_settings) for ds in target_data]
 
 
 def _process_item(a, proc_settings):
@@ -131,7 +131,8 @@ def _process_item(a, proc_settings):
         return Workflow(a, proc_settings).output
     except (MissingParameterError, BinnedDataError, NoDataError) as error:
         logger.error(
-            f"Could not perform processing workflow on {a.attrs['path_to_source_file']}: {error}"
+            "Could not perform processing workflow on "
+            f"{a.attrs.get('path_to_source_file')}: {error}"
         )
 
 

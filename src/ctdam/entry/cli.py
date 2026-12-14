@@ -4,7 +4,6 @@ import shutil
 import sys
 from pathlib import Path
 
-import xarray as xr
 from tomlkit import dumps
 from tomlkit.toml_file import TOMLFile
 
@@ -151,7 +150,9 @@ def convert(
         xmlcon_dir = Path(input_dir)
     output_data = process(input_dir)
     for array in output_data:
-        assert isinstance(array, xr.Dataset)
+        # failed casts are None, their error is already logged
+        if array is None:
+            continue
         file_name = array.attrs["path_to_source_file"]
         array.export.to_cnv((output_dir / file_name).with_suffix(".cnv"))
 
