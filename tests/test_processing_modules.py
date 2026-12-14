@@ -125,7 +125,7 @@ def test_wfilter(ds, create_files: bool):
         ds=ds,
         arguments={
             "tUrB iDIty": {"window_type": "median", "window_width": 10},
-            "Temperature": {"window_width": 50},
+            "temperature": {"window_width": 50},
             "Oxygen": {"half_width": 2, "offset": 5},
             "Conductivity": {
                 "window_type": "triangle",
@@ -135,6 +135,10 @@ def test_wfilter(ds, create_files: bool):
             },
         },
     )
+    # lowercase keys work, unset values come from the parameter's defaults
+    settings = new_ds.meta.provenance["wfilter"]
+    assert settings["temperature"] == "gaussian, 50, 0.5, 0"
+    assert settings["oxygen"] == "gaussian, 48, 2, 5"
     # check for boundary effects
     assert new_ds.pressure[0] > 0.2
     assert ds.access.size == new_ds.access.size
