@@ -30,12 +30,16 @@ def test_empty_modules():
 
 @pytest.mark.long
 def test_process_entry_function():
-    try:
-        all_files = process(cnv_path, use_multiprocessing=False)
-    except (MissingParameterError, BinnedDataError) as error:
-        pytest.skip(
-            f"Could not run workflow due to missing parameter: {error}"
-        )
+    # casts that fail (binned files, no pressure) are logged and None
+    results = process(cnv_path, use_multiprocessing=False)
+    processable = [
+        file
+        for file in cnv_path.glob("*.cnv")
+        if not (ds := parse(file)).access.binned and "pressure" in ds
+    ]
+    processed = [ds for ds in results if ds is not None]
+    assert len(processed) == len(processable)
+    assert all(ds.access.binned for ds in processed)
 
 
 def test_gsw_xarray_workflow_processing(ds):
