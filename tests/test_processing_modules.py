@@ -8,10 +8,12 @@ from conftest import (
     assert_different_np_array,
     btl_path,
     cnv_path,
+    hex_path,
     test_cnv,
 )
 
 from ctdam.conv.calculations import descent_rate
+from ctdam.conv.cast_borders import get_downcast_end
 from ctdam.exceptions import (
     BinnedDataError,
     MissingParameterError,
@@ -129,6 +131,35 @@ def test_bin_avg_errors():
     ds["pressure_qc"][:] = 4
     with pytest.raises(NoDataError):
         BinAvg()(ds)
+
+
+def test_bin_avg_cast_type():
+    # a cast with a long upcast after the deepest point
+    ds = parse(hex_path / "M206_011_2_010.hex")
+    # flagged scans before the deepest point must not shift the split
+    flag = np.zeros(ds.sizes["scan"])
+    flag[:1000] = 1
+    ds["flag"] = ("scan", flag)
+    down_end = get_downcast_end(ds.pressure.values, 1 / ds.access.sample_rate)
+    downcast = ds.isel(scan=slice(None, down_end + 1))
+    down = BinAvg()(ds)
+    xr.testing.assert_equal(down.temperature, BinAvg()(downcast).temperature)
+
+    up = BinAvg()(ds, {"cast_type": "up"})
+    full = BinAvg()(ds, {"cast_type": "full"})
+    # downcast, then the upcast from the bottom up, the bottom bin only once
+    pressure = full.pressure.values
+    bottom = pressure.argmax()
+    assert (np.diff(pressure[: bottom + 1]) > 0).all()
+    assert (np.diff(pressure[bottom:]) < 0).all()
+    np.testing.assert_array_equal(
+        full.temperature[: bottom + 1], down.temperature
+    )
+    np.testing.assert_array_equal(
+        full.temperature[bottom + 1 :], up.temperature[1:]
+    )
+    with pytest.raises(ValueError):
+        BinAvg()(ds, {"cast_type": "both"})
 
 
 def test_wfilter(ds, create_files: bool):

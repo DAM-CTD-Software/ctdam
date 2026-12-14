@@ -12,6 +12,7 @@ from scipy.signal.windows import boxcar, triang
 
 from ctdam import PARAMETER_MAPPING
 from ctdam.conv.calculations import savgol
+from ctdam.conv.cast_borders import get_downcast_end
 from ctdam.exceptions import MissingParameterError, NoDataError
 from ctdam.proc.module import Module
 
@@ -515,7 +516,15 @@ class CellTM(Module):
 
 
 class BinAvg(Module):
-    """Bin data points in pressure or time bins."""
+    """
+    Bin data points in pressure or time bins.
+
+    Down- and upcast are binned separately, split at the deepest point of
+    the bin variable (see get_downcast_end). cast_type "down" (default)
+    bins the downcast, "up" the upcast from the bottom up, and "full" the
+    downcast followed by the upcast, with the bottom bin only once, e.g. a
+    pressure of 1 2 3 2 1.
+    """
 
     synonyms = ["bin", "binning"]
 
@@ -529,6 +538,7 @@ class BinAvg(Module):
         default_values: dict = {
             "bin_variable": "pressure",
             "bin_size": 1,
+            "cast_type": "down",
             "remove_bad_flagged_data": True,
             "check_surface_bin": True,
         },
@@ -539,21 +549,64 @@ class BinAvg(Module):
         self.check_whether_working_on_binned_data()
         bin_variable = self.arguments["bin_variable"]
         bin_size = self.arguments["bin_size"]
+        cast_type = self.arguments["cast_type"]
         if bin_variable not in self.ds.variables:
             raise MissingParameterError(self.name, bin_variable)
         unit = PARAMETER_MAPPING[bin_variable]["cf"]["unit"]
+        # binned data has no flag variable to write the flags back to
+        self.flags = []
+        if self.arguments["check_surface_bin"]:
+            self.arguments["surface_bin_removed"] = False
 
-        if self.arguments["remove_bad_flagged_data"]:
-            ds = self.ds.where(self.ds["flag"] == 0.0, drop=True)
-            ds.qc.remove_bad_data()
+        # the downcast end counts all scans, so split before dropping flagged
+        down_end = get_downcast_end(
+            self.ds[bin_variable].values, 1 / self.sample_rate
+        )
+        down = self.ds.isel(scan=slice(None, down_end + 1))
+        up = self.ds.isel(scan=slice(down_end + 1, None))
+        bottom_up = {bin_variable: slice(None, None, -1)}
+        if cast_type == "down":
+            ds = self.bin_cast(down)
+        elif cast_type == "up":
+            ds = self.bin_cast(up).isel(bottom_up)
+        elif cast_type == "full":
+            down = self.bin_cast(down)
+            up = self.bin_cast(up)
+            # the bottom bin only once, from the downcast
+            shallower = up[bin_variable] < down[bin_variable].max()
+            up = up.isel({bin_variable: shallower.values})
+            ds = xr.concat([down, up.isel(bottom_up)], dim=bin_variable)
         else:
-            ds = self.ds
+            raise ValueError(
+                "BinAvg: cast_type must be 'down', 'up' or 'full', not "
+                f"{cast_type!r}"
+            )
+        ds.attrs["sample_rate"] = f"{bin_size} {unit}"
+        # reset quality flags
+        for var in ds.data_vars:
+            qc_flag = ds.qc._flag_var(var)
+            if qc_flag:
+                shape = (
+                    (ds.access.size, 2)
+                    if "sensor" in ds[var].dims
+                    else (ds.access.size)
+                )
+                ds[qc_flag].data = np.zeros(shape, dtype="i1")
+        ds.qc.qartod(tests=["gross_range_test"])
+        self.ds = ds
+        return True
+
+    def bin_cast(self, ds: xr.Dataset) -> xr.Dataset:
+        """Average one cast, down or up, in bins of the bin variable."""
+        bin_variable = self.arguments["bin_variable"]
+        bin_size = self.arguments["bin_size"]
+        if self.arguments["remove_bad_flagged_data"]:
+            ds = ds.where(ds["flag"] == 0.0, drop=True)
+            ds.qc.remove_bad_data()
         # all scans flagged, e.g. a cast that is only a station hold, or all
         # values of the bin variable flagged bad
         if ds.access.size == 0 or ds[bin_variable].isnull().all():
             raise NoDataError(Path(self.ds.attrs["path_to_source_file"]))
-        # binned data has no flag variable to write the flags back to
-        self.flags = []
 
         bin_coord = f"{bin_variable}_bins"
         # average the time per bin, like the other variables
@@ -569,31 +622,14 @@ class BinAvg(Module):
         ]
         ds = ds.drop_vars(drop_cols)
         ds = ds.rename({bin_coord: bin_variable})
-        ds.attrs["sample_rate"] = f"{bin_size} {unit}"
-        # reset quality flags
-        for var in ds.data_vars:
-            qc_flag = ds.qc._flag_var(var)
-            if qc_flag:
-                shape = (
-                    (ds.access.size, 2)
-                    if "sensor" in ds[var].dims
-                    else (ds.access.size)
-                )
-                ds[qc_flag].data = np.zeros(shape, dtype="i1")
-        ds.qc.qartod(tests=["gross_range_test"])
 
         # check top bin for crazy outliers
-        if self.arguments["check_surface_bin"]:
-            surface_bin_status = False
-            if self.top_bin_outlier(
-                ds.access.pandas_dataframe(cnv_compliant=True)
-            ):
-                ds = ds.isel({bin_variable: slice(1, None)})
-                surface_bin_status = True
-            self.arguments["surface_bin_removed"] = surface_bin_status
-
-        self.ds = ds
-        return True
+        if self.arguments["check_surface_bin"] and self.top_bin_outlier(
+            ds.access.pandas_dataframe(cnv_compliant=True)
+        ):
+            ds = ds.isel({bin_variable: slice(1, None)})
+            self.arguments["surface_bin_removed"] = True
+        return ds
 
     def top_bin_outlier(
         self,
