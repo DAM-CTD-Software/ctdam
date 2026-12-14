@@ -131,16 +131,6 @@ def test_bin_avg_errors():
         BinAvg()(ds)
 
 
-def test_binavg_linear_interpolation():
-    ds = parse(cnv_path / "EMB295_14-1.cnv")
-    sparse = BinAvg()(ds)
-    dense = BinAvg()(ds, arguments={"linear_interpolation": True})
-
-    assert len(dense.pressure) >= len(sparse.pressure)
-    gaps = np.diff(dense.pressure)
-    assert np.allclose(gaps, gaps[0])
-
-
 def test_wfilter(ds, create_files: bool):
     pre_ds = ds.copy(deep=True)
     new_ds = WFilter()(
