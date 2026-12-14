@@ -130,11 +130,14 @@ print(ds["temperature"].attrs)
 
 ```python
 # Bin data by depth
-ds.proc.bin
+ds = ds.proc.bin
 
 # Or apply a full processing workflow
-ds.proc.workflow(modules=["loop_removal", "wfilter", "alignctd", "celltm"])
+ds = ds.proc.workflow(modules=["loopedit", "wfilter", "alignctd", "celltm"])
 ```
+
+Processing never changes the dataset it is called on, it returns a new,
+processed dataset. Assign the result, as above.
 
 Workflows can be defined in the form of .toml configuration files or as plain python dictionaries:
 
