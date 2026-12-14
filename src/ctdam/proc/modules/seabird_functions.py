@@ -1,6 +1,5 @@
 import logging
 import warnings
-from copy import copy
 from typing import Dict
 
 import numpy as np
@@ -246,25 +245,24 @@ class WFilter(Module):
             "sample_interval": 1 / self.sample_rate,
             "flag_value": self.bad_flag,
         }
-        # sanitize user input
-        iter_arguments = copy(self.arguments)
-        for key, value in iter_arguments.items():
-            self.arguments[key.replace(" ", "").lower()] = value
-            self.arguments.pop(key)
+        # sanitize user input: "Turb idity" -> "turbidity"
+        user_arguments = {
+            key.replace(" ", "").lower(): value
+            for key, value in self.arguments.items()
+        }
         new_arguments = {}
         for param, da in self.ds.data_vars.items():
-            try:
-                specific_kwargs = self.default_values[param]
-            except KeyError:
-                specific_kwargs = {}
-            if param in self.arguments:
-                # use default values of SPAR, to allow the user to not set all
-                # 4 values that are necessary to run a wfilter
-                specific_kwargs = self.default_values["spar"]
-                for key, value in self.arguments[param].items():
-                    if key == "window_type":
-                        value = value.lower()
-                    specific_kwargs[key] = value
+            specific_kwargs = self.default_values.get(param, {})
+            if param in user_arguments:
+                # start from the parameter's defaults, or SPAR's if it has
+                # none, so the user does not need to set all 4 values
+                base = self.default_values.get(
+                    param, self.default_values["spar"]
+                )
+                specific_kwargs = {**base, **user_arguments[param]}
+                specific_kwargs["window_type"] = specific_kwargs[
+                    "window_type"
+                ].lower()
             if specific_kwargs:
                 # handle dual-sensor case
                 if "sensor" in da.dims:
