@@ -436,6 +436,7 @@ class CellTM(Module):
         self,
         ds: xr.Dataset,
         arguments: dict = {},
+        # Sea-Bird's alpha and tau (time constant in s, '1/beta' in SeaSoft)
         default_mapping: dict = {
             "sbe9": (0.03, 7.0),
             "sbe19": (0.04, 8.0),
@@ -473,16 +474,21 @@ class CellTM(Module):
         -------
         A boolean to indicate the success of the operation.
         """
-        if "alpha" in self.arguments and "beta" in self.arguments:
+        if "beta" in self.arguments:
+            raise ValueError(
+                "CellTM has no option 'beta' anymore, use 'tau', the time "
+                "constant in seconds ('1/beta' in SeaSoft, e.g. 7)."
+            )
+        if "alpha" in self.arguments and "tau" in self.arguments:
             self.alpha = self.arguments["alpha"]
-            self.beta = self.arguments["beta"]
+            self.tau = self.arguments["tau"]
         else:
             try:
                 for key in self.cell_tm_param_mapping:
                     if key in self.ds.attrs["instrument_metadata"].split("\n")[
                         0
                     ].lower().replace(" ", ""):
-                        self.alpha, self.beta = self.cell_tm_param_mapping[key]
+                        self.alpha, self.tau = self.cell_tm_param_mapping[key]
 
             except KeyError:
                 logger.error(
@@ -490,7 +496,7 @@ class CellTM(Module):
                 )
             else:
                 self.arguments["alpha"] = self.alpha
-                self.arguments["beta"] = self.beta
+                self.arguments["tau"] = self.tau
         for index, strand in enumerate(
             [self.ds.access.sensor_strand(number) for number in [1, 2]]
         ):
@@ -517,7 +523,7 @@ class CellTM(Module):
                 temperature_C=temperature,
                 conductivity_Sm=conductivity,
                 amplitude=self.alpha,
-                time_constant=1 / self.beta,
+                time_constant=self.tau,
                 sample_interval=1 / self.sample_rate,
             )
 
