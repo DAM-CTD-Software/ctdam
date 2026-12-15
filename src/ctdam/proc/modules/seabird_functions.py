@@ -11,7 +11,7 @@ from scipy.ndimage import convolve1d
 from scipy.signal.windows import boxcar, triang
 
 from ctdam import PARAMETER_MAPPING
-from ctdam.conv.calculations import savgol
+from ctdam.conv.calculations import bridge_gaps, savgol
 from ctdam.conv.cast_borders import get_downcast_end
 from ctdam.exceptions import MissingParameterError, NoDataError
 from ctdam.proc.module import Module
@@ -509,8 +509,9 @@ class CellTM(Module):
             else:
                 logger.error(f"Unknown conductivity unit {unit}. Aborting.")
                 return False
-            # seabirds celltm cannot handle nans, setting so bad flag value
-            temperature = np.nan_to_num(strand.temperature, nan=self.bad_flag)
+            # Sea-Bird's recursive filter can't handle NaN: they would spread
+            # to all later scans, so bridge the temperature gaps linearly
+            temperature = bridge_gaps(strand.temperature.values)
             conductivity[conductivity == self.bad_flag] = np.nan
             corrected_conductivity = self.cell_thermal_mass(
                 temperature_C=temperature,

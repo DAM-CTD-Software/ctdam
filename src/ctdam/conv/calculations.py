@@ -3,6 +3,19 @@ import numpy as np
 from scipy.signal import savgol_filter
 
 
+def bridge_gaps(data: np.ndarray) -> np.ndarray:
+    """
+    Fill NaN gaps (e.g. from WildEdit or time gaps in hex files) by linear
+    interpolation between the valid neighbours. NaN at the start or end get
+    the first or last valid value.
+    """
+    missing = np.isnan(data)
+    if not missing.any():
+        return data
+    index = np.arange(data.size)
+    return np.interp(index, index[~missing], data[~missing])
+
+
 def savgol(
     data: np.ndarray,
     sample_interval: float,
@@ -35,13 +48,10 @@ def savgol(
     -------
     The smoothed data or its derivative, NaN where the data is NaN.
     """
-    # bridge NaN gaps (e.g. from WildEdit or time gaps in hex files)
-    # linearly: the filter fails on NaN near the ends and spreads them over
-    # a whole window elsewhere
+    # bridge NaN gaps: the filter fails on NaN near the ends and spreads
+    # them over a whole window elsewhere
     missing = np.isnan(data)
-    if missing.any():
-        index = np.arange(data.size)
-        data = np.interp(index, index[~missing], data[~missing])
+    data = bridge_gaps(data)
     # round, as sample intervals from file headers are rounded (0.0416667 s)
     half_window = int(round(window_seconds / sample_interval)) // 2
     result = savgol_filter(
