@@ -217,6 +217,14 @@ def test_wfilter(ds, create_files: bool):
         assert_different_np_array(
             pre_ds[param].data, new_ds[param].data, new_ds
         )
+    # NaN, here at the start of oxygen after AlignCTD, stay NaN and don't
+    # pull their neighbours towards 0
+    aligned = AlignCTD()(pre_ds)
+    oxygen = aligned.oxygen.values
+    filtered = WFilter()(aligned).oxygen.values
+    assert np.isnan(oxygen).any()
+    np.testing.assert_array_equal(np.isnan(filtered), np.isnan(oxygen))
+    assert np.nanmax(np.abs(filtered - oxygen)) < 1
 
 
 def test_cell_tm(ds, create_files):
