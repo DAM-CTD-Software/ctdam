@@ -81,7 +81,7 @@ def test_binned_data_error():
         AlignCTD()(ds=ds)
 
 
-def test_bin_avg(ds, create_files):
+def test_bin_avg(ds, create_files, tmp_path):
     bin_variable = "pressure"
     if bin_variable not in ds:
         pytest.skip()
@@ -92,7 +92,9 @@ def test_bin_avg(ds, create_files):
             "bin_size": 0.1,
         },
     )
-    out_path = new_ds.access.path.parent / f"binavg_{new_ds.access.path.name}"
+    # next to the source files only with -F, other tests list that folder
+    out_dir = new_ds.access.path.parent if create_files else tmp_path
+    out_path = out_dir / f"binavg_{new_ds.access.path.name}"
     new_ds.export.to_cnv(out_path)
     diff = np.diff(new_ds[bin_variable].data)
     assert len(diff[np.isclose(diff, 0.1)]) > len(diff) * 0.95
@@ -111,8 +113,6 @@ def test_bin_avg(ds, create_files):
     }
     assert parse_in_names == new_ds_names
     assert parse_in.access.size == new_ds.access.size
-    if not create_files:
-        out_path.unlink()
 
 
 def test_bin_avg_errors():
