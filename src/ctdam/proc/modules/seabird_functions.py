@@ -391,19 +391,10 @@ class WFilter(Module):
 
         padding_size = window_width
 
-        # Pad data for convolution
-        data_valid = np.nan_to_num(data)
-        data_padded = np.pad(
-            data_valid,
-            padding_size,
-            mode="edge",
-        )
+        # Pad with the edge values against boundary effects, NaN stay NaN
+        data_padded = np.pad(data, padding_size, mode="edge")
+        missing = np.isnan(data_padded)
 
-        # Handle NaN values: replace with 0 for convolution, then mask later
-        nan_mask = np.isnan(data_padded)
-        data_filled = np.where(nan_mask, 0, data_padded)
-
-        # Convolve using SciPy's convolve1d (handles edge cases better)
         if window_type == "median":
             # For median, use a sliding window approach (no direct vectorization)
             # centred on each scan, so the data is not shifted in time
@@ -417,25 +408,22 @@ class WFilter(Module):
                 ]
             )
         else:
-            # Normalize the window
-            window_normalized = window / np.sum(window)
-
-            # Convolve, with the window centred on each scan, so the data is
-            # not shifted in time
-            conv_result = convolve1d(
-                data_filled,
-                window_normalized,
-                mode="constant",
+            # Weighted mean of the valid values inside the window, centred on
+            # each scan: NaN get no weight and the other weights are
+            # renormalised (as in Sea-Bird's window filter), so NaN don't pull
+            # their neighbours towards 0
+            weighted_sum = convolve1d(
+                np.where(missing, 0, data_padded), window, mode="constant"
             )
-
-            # Restore NaN values where they were in the original data
-            data_out = np.where(
-                nan_mask[padding_size:-padding_size],
-                np.nan,
-                conv_result[padding_size:-padding_size],
+            sum_of_weights = convolve1d(
+                (~missing).astype(float), window, mode="constant"
             )
+            data_out = (weighted_sum / sum_of_weights)[
+                padding_size:-padding_size
+            ]
 
-        return data_out
+        # gaps and bad values are left as they are, not filled
+        return np.where(np.isnan(data), data_in, data_out)
 
 
 class CellTM(Module):
