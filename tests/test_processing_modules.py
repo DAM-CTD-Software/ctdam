@@ -242,6 +242,18 @@ def test_cell_tm(ds, create_files):
         new_ds.conductivity.data,
         new_ds,
     )
+    # after a temperature step, the correction decays with the time
+    # constant tau, 7 s for the SBE 9
+    step = pre_ds.copy(deep=True)
+    step["temperature"][:] = 10.0
+    step["temperature"][2000:] = 11.0
+    corrected = CellTM()(ds=step).conductivity.values[:, 0]
+    correction = corrected - step.conductivity.values[:, 0]
+    seven_seconds = round(7 * step.access.sample_rate)
+    decay = correction[2000 + seven_seconds] / correction[2000]
+    assert decay == pytest.approx(np.exp(-1), abs=0.01)
+    with pytest.raises(ValueError):
+        CellTM()(ds=pre_ds, arguments={"alpha": 0.03, "beta": 7.0})
 
 
 def test_loop_removal(create_files):
