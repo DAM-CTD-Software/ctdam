@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 
+import gsw
 import numpy as np
 import pytest
 import xarray as xr
@@ -242,13 +243,20 @@ def test_cell_tm(ds, create_files):
         new_ds.conductivity.data,
         new_ds,
     )
-    # after a temperature step, the correction decays with the time
-    # constant tau, 7 s for the SBE 9
+    # after a temperature step of 1 K, the correction is alpha times the
+    # dC/dT of the water (also in brackish water), then it decays with the
+    # time constant tau (alpha 0.03 and tau 7 s for the SBE 9)
     step = pre_ds.copy(deep=True)
     step["temperature"][:] = 10.0
     step["temperature"][2000:] = 11.0
     corrected = CellTM()(ds=step).conductivity.values[:, 0]
     correction = corrected - step.conductivity.values[:, 0]
+    pressure = step.pressure.values[2000]
+    salinity = gsw.SP_from_C(step.conductivity.values[2000, 0], 11, pressure)
+    dc_dt = gsw.C_from_SP(salinity, 11.5, pressure) - gsw.C_from_SP(
+        salinity, 10.5, pressure
+    )
+    assert correction[2000] == pytest.approx(0.03 * dc_dt, rel=0.01)
     seven_seconds = round(7 * step.access.sample_rate)
     decay = correction[2000 + seven_seconds] / correction[2000]
     assert decay == pytest.approx(np.exp(-1), abs=0.01)
