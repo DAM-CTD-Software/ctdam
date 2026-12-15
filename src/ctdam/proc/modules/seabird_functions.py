@@ -190,31 +190,31 @@ class WFilter(Module):
         default_values: dict = {
             "pressure": {
                 "window_type": "gaussian",
-                "window_width": 20,
+                "window_width": 21,
                 "half_width": 0.415,
                 "offset": 0,
             },
             "temperature": {
                 "window_type": "gaussian",
-                "window_width": 24,
+                "window_width": 25,
                 "half_width": 0.5,
                 "offset": 0,
             },
             "conductivity": {
                 "window_type": "gaussian",
-                "window_width": 24,
+                "window_width": 25,
                 "half_width": 0.5,
                 "offset": 0,
             },
             "salinity": {
                 "window_type": "gaussian",
-                "window_width": 24,
+                "window_width": 25,
                 "half_width": 0.5,
                 "offset": 0,
             },
             "oxygen": {
                 "window_type": "gaussian",
-                "window_width": 48,
+                "window_width": 49,
                 "half_width": 1,
                 "offset": 0,
             },
@@ -341,7 +341,8 @@ class WFilter(Module):
         window_type: str
             The filter type (boxcar, cosine, triangle, gaussian, or median).
         window_width: int
-            Width of the window filter (must be odd).
+            Width of the window filter, in scans. Even widths are
+            increased by one.
         sample_interval: float
             Sample interval of the dataset.
         half_width: float
@@ -359,6 +360,10 @@ class WFilter(Module):
         """
         # Convert flags to NaN for processing
         data = np.where(data_in == flag_value, np.nan, data_in)
+
+        # an odd width centres the window exactly on each scan
+        if window_width % 2 == 0:
+            window_width += 1
 
         # Define the window filter
         window_start = -(window_width - 1) // 2
@@ -401,9 +406,13 @@ class WFilter(Module):
         # Convolve using SciPy's convolve1d (handles edge cases better)
         if window_type == "median":
             # For median, use a sliding window approach (no direct vectorization)
+            # centred on each scan, so the data is not shifted in time
+            start = padding_size - window_width // 2
             data_out = np.array(
                 [
-                    np.nanmedian(data_padded[i : i + window_width])
+                    np.nanmedian(
+                        data_padded[start + i : start + i + window_width]
+                    )
                     for i in range(len(data))
                 ]
             )
@@ -411,12 +420,12 @@ class WFilter(Module):
             # Normalize the window
             window_normalized = window / np.sum(window)
 
-            # Convolve
+            # Convolve, with the window centred on each scan, so the data is
+            # not shifted in time
             conv_result = convolve1d(
                 data_filled,
                 window_normalized,
                 mode="constant",
-                origin=-(window_width // 2),
             )
 
             # Restore NaN values where they were in the original data
