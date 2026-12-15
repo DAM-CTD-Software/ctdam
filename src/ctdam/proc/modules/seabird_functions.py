@@ -3,6 +3,7 @@ import warnings
 from pathlib import Path
 from typing import Dict
 
+import gsw
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -427,7 +428,23 @@ class WFilter(Module):
 
 
 class CellTM(Module):
-    """Fix cell thermal mass errors of the conductivity sensors."""
+    """
+    Fix cell thermal mass errors of the conductivity sensors.
+
+    The glass of the conductivity cell stores heat: after a temperature
+    change, the water inside the cell is warmer or colder than the water
+    outside for some seconds. Following Morison et al. (1994), this
+    temperature difference is estimated with Sea-Bird's recursive filter,
+    with the amplitude alpha and the time constant tau. The conductivity is
+    corrected to the one that gives the salinity of the water inside the
+    cell at the measured temperature. Sea-Bird corrects the conductivity
+    with a fixed dC/dT, which is only right for a salinity of about 35 and
+    overcorrects brackish water (4 times at a salinity of 7).
+
+    Morison, J., R. Andersen, N. Larson, E. D'Asaro, and T. Boyd, 1994: The
+    correction for thermal-lag effects in Sea-Bird CTD data. J. Atmos.
+    Oceanic Technol., 11, 1151-1164.
+    """
 
     def __init__(self) -> None:
         super().__init__()
@@ -447,33 +464,55 @@ class CellTM(Module):
 
     def cell_thermal_mass(
         self,
-        temperature_C: np.ndarray,
-        conductivity_Sm: np.ndarray,
+        temperature: np.ndarray,
+        conductivity: np.ndarray,
+        pressure: np.ndarray,
         amplitude: float,
         time_constant: float,
         sample_interval: float,
     ) -> np.ndarray:
         """
-        Seabirdscientific module to removes conductivity cell thermal mass effects from measured
-        conductivity.
+        Remove the cell thermal mass error from the conductivity.
+
+        Parameters
+        ----------
+        temperature: np.ndarray
+            Temperature, in degrees C.
+        conductivity: np.ndarray
+            Conductivity, in mS/cm.
+        pressure: np.ndarray
+            Pressure, in dbar.
+        amplitude: float
+            Amplitude of the thermal anomaly (alpha).
+        time_constant: float
+            Time constant of the thermal anomaly (tau), in seconds.
+        sample_interval: float
+            Time between two samples, in seconds.
+
+        Returns
+        -------
+        The corrected conductivity, in mS/cm.
         """
-        a = 2 * amplitude / (sample_interval * 1 / time_constant + 2)
-        b = 1 - (2 * a / amplitude)
-        dc_dt = 0.1 * (1 + 0.006 * (temperature_C - 20))
-        dt = np.diff(temperature_C, prepend=[temperature_C[0]])
-        ctm = conductivity_Sm + signal.lfilter(
-            b=[a, 0], a=[1, b], x=dc_dt * dt
+        a = 2 * amplitude / (sample_interval / time_constant + 2)
+        b = 1 - 2 * a / amplitude
+        # how much warmer the water outside the cell is than inside
+        temperature_change = np.diff(temperature, prepend=temperature[0])
+        cell_lag = signal.lfilter(b=[a, 0], a=[1, b], x=temperature_change)
+        salinity = gsw.SP_from_C(
+            conductivity, temperature - cell_lag, pressure
         )
-        return ctm
+        return gsw.C_from_SP(salinity, temperature, pressure)
 
     def transformation(self) -> bool:
         """
-        Call Sea-Birds cell-termal-mass function and convert unit.
+        Correct the conductivity of each sensor strand.
 
         Returns
         -------
         A boolean to indicate the success of the operation.
         """
+        if not self._check_parameter_existence("pressure"):
+            raise MissingParameterError(self.name, "pressure")
         if "beta" in self.arguments:
             raise ValueError(
                 "CellTM has no option 'beta' anymore, use 'tau', the time "
@@ -497,6 +536,7 @@ class CellTM(Module):
             else:
                 self.arguments["alpha"] = self.alpha
                 self.arguments["tau"] = self.tau
+        pressure = bridge_gaps(self.ds.pressure.values)
         for index, strand in enumerate(
             [self.ds.access.sensor_strand(number) for number in [1, 2]]
         ):
@@ -506,29 +546,33 @@ class CellTM(Module):
             if not "temperature" in strand:
                 continue
 
-            # enforce correct conductivity unit
+            # gsw works with mS/cm
             unit = strand.conductivity.units
             if unit == "mS/cm":
-                conductivity = strand.conductivity / 10.0
+                factor = 1
             elif unit == "S/m":
-                conductivity = strand.conductivity
+                factor = 10
             else:
                 logger.error(f"Unknown conductivity unit {unit}. Aborting.")
                 return False
-            # Sea-Bird's recursive filter can't handle NaN: they would spread
-            # to all later scans, so bridge the temperature gaps linearly
-            temperature = bridge_gaps(strand.temperature.values)
-            conductivity[conductivity == self.bad_flag] = np.nan
-            corrected_conductivity = self.cell_thermal_mass(
-                temperature_C=temperature,
-                conductivity_Sm=conductivity,
-                amplitude=self.alpha,
-                time_constant=self.tau,
-                sample_interval=1 / self.sample_rate,
+            conductivity = strand.conductivity.values
+            conductivity = factor * np.where(
+                conductivity == self.bad_flag, np.nan, conductivity
             )
-
-            if unit == "mS/cm":
-                corrected_conductivity *= 10
+            # the recursive filter can't handle NaN: they would spread to all
+            # later scans, so bridge the temperature gaps linearly
+            temperature = bridge_gaps(strand.temperature.values)
+            corrected_conductivity = (
+                self.cell_thermal_mass(
+                    temperature=temperature,
+                    conductivity=conductivity,
+                    pressure=pressure,
+                    amplitude=self.alpha,
+                    time_constant=self.tau,
+                    sample_interval=1 / self.sample_rate,
+                )
+                / factor
+            )
             try:
                 self.ds.conductivity.data[:, index] = corrected_conductivity
             except IndexError:
