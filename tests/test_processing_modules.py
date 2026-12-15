@@ -82,6 +82,8 @@ def test_binned_data_error():
     ds = parse(cnv_path / "MSM140_1.cnv")
     with pytest.raises(BinnedDataError):
         AlignCTD()(ds=ds)
+    with pytest.raises(BinnedDataError):
+        CellTM()(ds=ds)
 
 
 def test_bin_avg(ds, create_files, tmp_path):

@@ -515,6 +515,7 @@ class CellTM(Module):
         -------
         A boolean to indicate the success of the operation.
         """
+        self.check_whether_working_on_binned_data()
         if not self._check_parameter_existence("pressure"):
             raise MissingParameterError(self.name, "pressure")
         if "beta" in self.arguments:
