@@ -14,6 +14,8 @@ from scipy.signal.windows import boxcar, triang
 from ctdam import PARAMETER_MAPPING
 from ctdam.conv.calculations import bridge_gaps, savgol
 from ctdam.conv.cast_borders import get_downcast_end
+from ctdam.conv.raw_conversion import calculate_oxsol
+from ctdam.conv.unit_conversion import get_potential_density
 from ctdam.exceptions import MissingParameterError, NoDataError
 from ctdam.proc.module import Module
 
@@ -439,7 +441,9 @@ class CellTM(Module):
     corrected to the one that gives the salinity of the water inside the
     cell at the measured temperature. Sea-Bird corrects the conductivity
     with a fixed dC/dT, which is only right for a salinity of about 35 and
-    overcorrects brackish water (4 times at a salinity of 7).
+    overcorrects brackish water (4 times at a salinity of 7). The salinity
+    of every conductivity sensor and the SBE43 oxygen are recomputed with
+    the corrected conductivity.
 
     Morison, J., R. Andersen, N. Larson, E. D'Asaro, and T. Boyd, 1994: The
     correction for thermal-lag effects in Sea-Bird CTD data. J. Atmos.
@@ -537,6 +541,7 @@ class CellTM(Module):
                 self.arguments["alpha"] = self.alpha
                 self.arguments["tau"] = self.tau
         pressure = bridge_gaps(self.ds.pressure.values)
+        salinities = []
         for index, strand in enumerate(
             [self.ds.access.sensor_strand(number) for number in [1, 2]]
         ):
@@ -544,6 +549,9 @@ class CellTM(Module):
                 continue
             # check availability of temperature in this sensor strand
             if not "temperature" in strand:
+                continue
+            # a single conductivity sensor belongs to the primary strand
+            if index > 0 and "sensor" not in self.ds.conductivity.dims:
                 continue
 
             # gsw works with mS/cm
@@ -559,26 +567,88 @@ class CellTM(Module):
             conductivity = factor * np.where(
                 conductivity == self.bad_flag, np.nan, conductivity
             )
-            # the recursive filter can't handle NaN: they would spread to all
-            # later scans, so bridge the temperature gaps linearly
-            temperature = bridge_gaps(strand.temperature.values)
-            corrected_conductivity = (
-                self.cell_thermal_mass(
-                    temperature=temperature,
-                    conductivity=conductivity,
-                    pressure=pressure,
-                    amplitude=self.alpha,
-                    time_constant=self.tau,
-                    sample_interval=1 / self.sample_rate,
-                )
-                / factor
+            temperature = strand.temperature.values
+            corrected_conductivity = self.cell_thermal_mass(
+                # the recursive filter can't handle NaN: they would spread to
+                # all later scans, so bridge the temperature gaps linearly
+                temperature=bridge_gaps(temperature),
+                conductivity=conductivity,
+                pressure=pressure,
+                amplitude=self.alpha,
+                time_constant=self.tau,
+                sample_interval=1 / self.sample_rate,
             )
-            try:
-                self.ds.conductivity.data[:, index] = corrected_conductivity
-            except IndexError:
-                self.ds.conductivity.data = corrected_conductivity
+            new_values = {"conductivity": corrected_conductivity / factor}
+
+            # recompute what depends on the conductivity
+            salinity = gsw.SP_from_C(
+                corrected_conductivity, temperature, pressure
+            )
+            salinities.append(salinity)
+            if self.has_sbe43_oxygen(index):
+                # SBE43 oxygen depends on salinity through the oxygen
+                # solubility and, in umol/kg, the potential density (the
+                # position hardly matters for the ratio of densities)
+                old_salinity = gsw.SP_from_C(
+                    conductivity, temperature, pressure
+                )
+                old_density = get_potential_density(
+                    old_salinity, temperature, pressure, 0, 0
+                )
+                density = get_potential_density(
+                    salinity, temperature, pressure, 0, 0
+                )
+                ratio = (
+                    calculate_oxsol(temperature, salinity)
+                    / calculate_oxsol(temperature, old_salinity)
+                    * (old_density + 1000)
+                    / (density + 1000)
+                )
+                oxygen = strand.oxygen.values
+                # unchanged where it is flagged bad or a salinity is missing
+                unchanged = (oxygen == self.bad_flag) | np.isnan(ratio)
+                new_values["oxygen"] = np.where(
+                    unchanged, oxygen, oxygen * ratio
+                )
+
+            # write only now, the arrays of the strand are views of the
+            # dataset's arrays
+            for name, values in new_values.items():
+                if "sensor" in self.ds[name].dims:
+                    self.ds[name].data[:, index] = values
+                else:
+                    self.ds[name].data[:] = values
+
+        if not salinities:
+            return True
+        # every conductivity sensor gets its salinity, also where the data
+        # had no salinity or only one for two conductivity sensors
+        salinity = np.stack(salinities, axis=-1).reshape(
+            self.ds.conductivity.shape
+        )
+        if "salinity" in self.ds and self.ds.salinity.shape == salinity.shape:
+            self.ds.salinity.data[:] = salinity
+        else:
+            self.ds = self.ds.drop_vars(
+                ["salinity", "salinity_qc"], errors="ignore"
+            )
+            for values in salinities:
+                self.ds.add.parameter("salinity", values)
 
         return True
+
+    def has_sbe43_oxygen(self, index: int) -> bool:
+        """
+        Whether the sensor strand with this index has SBE43 oxygen. Oxygen
+        sensors belong to the strand with the same index, a single one to
+        the primary strand.
+        """
+        if "oxygen" not in self.ds:
+            return False
+        if "sensor" not in self.ds.oxygen.dims and index > 0:
+            return False
+        models = self.ds.oxygen.attrs.get("sensor_model", [])
+        return len(models) > index and models[index] == "SBE43"
 
 
 class BinAvg(Module):
