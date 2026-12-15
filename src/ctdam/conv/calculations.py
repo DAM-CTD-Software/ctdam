@@ -33,17 +33,26 @@ def savgol(
 
     Returns
     -------
-    The smoothed data or its derivative.
+    The smoothed data or its derivative, NaN where the data is NaN.
     """
+    # bridge NaN gaps (e.g. from WildEdit or time gaps in hex files)
+    # linearly: the filter fails on NaN near the ends and spreads them over
+    # a whole window elsewhere
+    missing = np.isnan(data)
+    if missing.any():
+        index = np.arange(data.size)
+        data = np.interp(index, index[~missing], data[~missing])
     # round, as sample intervals from file headers are rounded (0.0416667 s)
     half_window = int(round(window_seconds / sample_interval)) // 2
-    return savgol_filter(
+    result = savgol_filter(
         data,
         window_length=2 * half_window + 1,
         polyorder=polyorder,
         deriv=deriv,
         delta=sample_interval,
     )
+    result[missing] = np.nan
+    return result
 
 
 def descent_rate(
