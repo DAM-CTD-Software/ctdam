@@ -162,6 +162,14 @@ def test_bin_avg_cast_type():
         BinAvg()(ds, {"cast_type": "both"})
 
 
+def test_modules_after_wildedit():
+    # wildedit sets outliers to NaN, here the second pressure value
+    ds = parse(cnv_path / "EMB295_14-1.cnv").proc.module("wildedit_geomar")
+    assert np.isnan(ds.pressure.values[1])
+    binned = ds.proc.workflow(["loopedit", "cast_borders", "binavg"])
+    assert binned.access.binned
+
+
 def test_wfilter(ds, create_files: bool):
     pre_ds = ds.copy(deep=True)
     new_ds = WFilter()(
