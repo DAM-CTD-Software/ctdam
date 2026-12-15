@@ -15,6 +15,8 @@ from conftest import (
 
 from ctdam.conv.calculations import descent_rate
 from ctdam.conv.cast_borders import get_downcast_end
+from ctdam.conv.raw_conversion import calculate_oxsol
+from ctdam.conv.unit_conversion import get_potential_density
 from ctdam.exceptions import (
     BinnedDataError,
     MissingParameterError,
@@ -243,6 +245,35 @@ def test_cell_tm(ds, create_files):
         new_ds.conductivity.data,
         new_ds,
     )
+    # salinity and oxygen are recomputed with the corrected conductivity
+    salinity = gsw.SP_from_C(
+        new_ds.conductivity.values,
+        new_ds.temperature.values,
+        new_ds.pressure.values[:, np.newaxis],
+    )
+    np.testing.assert_allclose(new_ds.salinity.values, salinity)
+    assert_different_np_array(pre_ds.oxygen.data, new_ds.oxygen.data)
+
+    # the oxygen per oxygen solubility and volume stays the same
+    def oxygen_per_solubility(ds):
+        temperature, salinity = ds.temperature.values, ds.salinity.values
+        density = get_potential_density(
+            salinity, temperature, ds.pressure.values[:, np.newaxis], 0, 0
+        )
+        solubility = calculate_oxsol(temperature, salinity)
+        return ds.oxygen.values / solubility * (density + 1000)
+
+    np.testing.assert_allclose(
+        oxygen_per_solubility(new_ds), oxygen_per_solubility(pre_ds), rtol=1e-6
+    )
+    # salinities are computed also where the data had none
+    no_salinity = pre_ds.drop_vars(["salinity", "salinity_qc"])
+    new_salinity = CellTM()(ds=no_salinity).salinity
+    np.testing.assert_allclose(new_salinity, new_ds.salinity)
+    # bad oxygen values stay bad
+    bad_oxygen = pre_ds.copy(deep=True)
+    bad_oxygen["oxygen"][:] = CellTM.bad_flag
+    assert (CellTM()(ds=bad_oxygen).oxygen == CellTM.bad_flag).all()
     # after a temperature step of 1 K, the correction is alpha times the
     # dC/dT of the water (also in brackish water), then it decays with the
     # time constant tau (alpha 0.03 and tau 7 s for the SBE 9)
