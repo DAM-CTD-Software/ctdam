@@ -245,6 +245,12 @@ def test_loop_removal(create_files):
         # a cast that is only a station hold is flagged completely
         if not flags.all():
             assert BinAvg()(ds=ds).access.binned
+    # the upcast with bottle stops is edited, not flagged completely
+    ds = LoopRemoval()(ds=parse(hex_path / "M206_011_2_010.hex"))
+    bottom = get_downcast_end(ds.pressure.values, 1 / ds.access.sample_rate)
+    upcast_flags = ds.flag.values[bottom + 1 :].astype(bool)
+    assert upcast_flags.any() and not upcast_flags.all()
+    assert BinAvg()(ds, {"cast_type": "up"}).access.binned
 
 
 def test_loop_flags():

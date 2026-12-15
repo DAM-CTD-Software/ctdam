@@ -34,8 +34,11 @@ class LoopRemoval(Module):
     and for ``delay`` seconds after each flagged stretch, while the sensors
     are still in the water disturbed by the CTD.
 
-    Uses the descent rate calculated on parsing. The upcast is flagged
-    completely.
+    Down- and upcast are edited separately, split at the deepest point (see
+    get_downcast_end). The upcast is edited like a downcast with pressure
+    and descent rate negated, so the ascent rate and the pressure minimum
+    take their place. A part shorter than ``mean_window`` is flagged
+    completely. Uses the descent rate calculated on parsing.
     """
 
     synonyms = ["deloop", "loopedit"]
@@ -68,13 +71,24 @@ class LoopRemoval(Module):
                     "always combines the descent rate and pressure checks."
                 )
 
-        flags = self.loop_flags(
-            pressure=self.ds.pressure.values,
-            descent_rate=self.ds.descent_rate.values,
-            sample_interval=1 / self.sample_rate,
+        pressure = self.ds.pressure.values
+        descent_rate = self.ds.descent_rate.values
+        sample_interval = 1 / self.sample_rate
+        bottom = get_downcast_end(pressure, sample_interval) + 1
+        down = self.loop_flags(
+            pressure[:bottom],
+            descent_rate[:bottom],
+            sample_interval,
             **self.arguments,
         )
-        self.handle_new_flags(flags)
+        # the upcast seen as a downcast
+        up = self.loop_flags(
+            -pressure[bottom:],
+            -descent_rate[bottom:],
+            sample_interval,
+            **self.arguments,
+        )
+        self.handle_new_flags(np.concatenate([down, up]))
         return True
 
     @staticmethod
@@ -112,6 +126,10 @@ class LoopRemoval(Module):
         -------
         A boolean array, True for flagged scans.
         """
+        # too short for the mean descent rate, e.g. the few scans after the
+        # bottom in a file that ends there
+        if pressure.size <= round(mean_window / sample_interval):
+            return np.ones(pressure.size, dtype=bool)
         # pressure noise at 24 Hz exceeds the descent per scan, so check
         # reversals on smoothed pressure
         smooth_pressure = savgol(pressure, sample_interval, 1)
