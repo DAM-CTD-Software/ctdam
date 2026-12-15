@@ -189,10 +189,14 @@ def test_wfilter(ds, create_files: bool):
     # lowercase keys work, unset values come from the parameter's defaults
     settings = new_ds.meta.provenance["wfilter"]
     assert settings["temperature"] == "gaussian, 50, 0.5, 0"
-    assert settings["oxygen"] == "gaussian, 48, 2, 5"
+    assert settings["oxygen"] == "gaussian, 49, 2, 5"
     # check for boundary effects
     assert new_ds.pressure[0] > 0.2
     assert ds.access.size == new_ds.access.size
+    # the filter is centred: no time shift, which would lower the pressure
+    # of the descending CTD
+    shift = np.nanmedian(new_ds.pressure.values - pre_ds.pressure.values)
+    assert abs(shift) < 0.02
     for param in pre_ds:
         if param not in [
             "pressure",
