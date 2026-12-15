@@ -42,7 +42,7 @@ def test_cnv_export_adds_missing_flag(tmp_path):
     assert "flag" in restored
 
 
-def test_cnv_xarray_parsing(ds, create_files):
+def test_cnv_xarray_parsing(ds, create_files, tmp_path):
     for var in ds.data_vars:
         # descent_rate has no CF standard name
         assert {"standard_name", "long_name"} & set(ds[var].attrs)
@@ -50,13 +50,13 @@ def test_cnv_xarray_parsing(ds, create_files):
             assert "flag_values" in ds[var].attrs
         else:
             assert "units" in ds[var].attrs
+    # next to the source files only with -F, other tests list that folder
+    out_dir = cnv_path if create_files else tmp_path
     file_path = (
-        cnv_path / f"out_test_{Path(ds.attrs['path_to_source_file']).name}"
+        out_dir / f"out_test_{Path(ds.attrs['path_to_source_file']).name}"
     )
     ds.export.to_cnv(file_path)
     assert read_cnv(file_path) == ds
-    if not create_files:
-        file_path.unlink()
 
 
 def test_temperature_uncertainty(ds):
