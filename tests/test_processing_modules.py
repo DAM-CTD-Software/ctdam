@@ -7,6 +7,7 @@ import pytest
 import xarray as xr
 from conftest import (
     assert_different_np_array,
+    base_path,
     btl_path,
     cnv_path,
     hex_path,
@@ -295,6 +296,14 @@ def test_cell_tm(ds, create_files):
     assert decay == pytest.approx(np.exp(-1), abs=0.01)
     with pytest.raises(ValueError):
         CellTM()(ds=pre_ds, arguments={"alpha": 0.03, "beta": 7.0})
+    # instruments without known parameters (here a Sea & Sun CTD) are only
+    # corrected with alpha and tau given
+    tob = parse(base_path / "other" / "IB051044.TOB")
+    skipped = CellTM()(ds=tob)
+    np.testing.assert_array_equal(skipped.conductivity, tob.conductivity)
+    assert "celltm" not in skipped.attrs["provenance_metadata"]
+    corrected = CellTM()(ds=tob, arguments={"alpha": 0.03, "tau": 7.0})
+    assert_different_np_array(tob.conductivity, corrected.conductivity)
 
 
 def test_loop_removal(create_files):
