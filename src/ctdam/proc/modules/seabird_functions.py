@@ -527,20 +527,23 @@ class CellTM(Module):
             self.alpha = self.arguments["alpha"]
             self.tau = self.arguments["tau"]
         else:
-            try:
-                for key in self.cell_tm_param_mapping:
-                    if key in self.ds.attrs["instrument_metadata"].split("\n")[
-                        0
-                    ].lower().replace(" ", ""):
-                        self.alpha, self.tau = self.cell_tm_param_mapping[key]
-
-            except KeyError:
+            instrument = self.ds.attrs.get("instrument_metadata", "")
+            instrument = instrument.split("\n")[0]
+            known = [
+                key
+                for key in self.cell_tm_param_mapping
+                if key in instrument.lower().replace(" ", "")
+            ]
+            if not known:
                 logger.error(
-                    f"No cell_tm parameters for instrument {self.ds.attrs['instrument_metadata'][0][:-10]}. No cell thermal mass correction applied."
+                    f"No cell thermal mass parameters for the instrument "
+                    f"'{instrument}', no correction applied. Pass 'alpha' "
+                    "and 'tau' to correct it anyway."
                 )
-            else:
-                self.arguments["alpha"] = self.alpha
-                self.arguments["tau"] = self.tau
+                return False
+            self.alpha, self.tau = self.cell_tm_param_mapping[known[0]]
+            self.arguments["alpha"] = self.alpha
+            self.arguments["tau"] = self.tau
         pressure = bridge_gaps(self.ds.pressure.values)
         salinities = []
         for index, strand in enumerate(
