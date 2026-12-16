@@ -62,6 +62,8 @@ def get_cast_borders(
     win_size_divisor: int = 500,
     min_velocity_quotient: int = 15,
     min_velocity: float = 0.045,
+    stop_band: float = 1.0,
+    stop_speed: float = 0.1,
     sample_interval: float = 1 / 24,
 ) -> dict:
     """
@@ -94,6 +96,12 @@ def get_cast_borders(
         Downcast_start: Minimum velocity cut-off (Default value = 15)
     min_velocity: float
         Downcast_start: Minimum velocity cut-off (Default value = 0.045)
+    stop_band: float
+        Downcast_end, upcast_start and upcast_end: pressure band around the
+        stops at the bottom and at the end, in dbar (Default value = 1.0)
+    stop_speed: float
+        Downcast_end, upcast_start and upcast_end: speed below which the CTD
+        is stopped, in dbar/s (Default value = 0.1)
     sample_interval: float
         Time between two scans, in seconds (Default value = 1/24)
 
@@ -110,11 +118,15 @@ def get_cast_borders(
     maximum_pressure_index = np.nanargmax(smoothed_pressure)
     pressure_to_max = smoothed_pressure[:maximum_pressure_index]
 
+    # the bottom stop belongs to neither the downcast nor the upcast
+    down_end, up_start, up_end = get_stops(
+        pressure, sample_interval, stop_band, stop_speed
+    )
     out_dict = {
         "down_start": 0,
-        "down_end": get_downcast_end(pressure, sample_interval),
-        "up_start": maximum_pressure_index,
-        "up_end": pressure.shape[0],
+        "down_end": down_end,
+        "up_start": up_start,
+        "up_end": up_end,
     }
 
     try:
@@ -122,8 +134,6 @@ def get_cast_borders(
             np.gradient(pressure_to_max) / sample_interval, sample_interval
         )
     except ValueError:
-        if cast == "up":
-            raise ValueError("Could not determine upcast borders.")
         return out_dict
 
     second_derivative = smoothing(
@@ -187,14 +197,6 @@ def get_cast_borders(
             RuntimeWarning,
         )
         out_dict["down_start"] = 0
-
-    if cast in ("up", "full"):
-        out_dict["up_start"] = get_upcast_start(
-            out_dict["down_end"], smoothed_pressure
-        )
-        out_dict["up_end"] = get_upcast_end(
-            out_dict["down_end"], smoothed_pressure
-        )
 
     return out_dict
 
@@ -325,52 +327,61 @@ def get_downcast_start(
     )
 
 
-def get_upcast_start(ind_dc_end: int, smooth_velo: np.ndarray) -> int | None:
+def get_stops(
+    pressure: np.ndarray,
+    sample_interval: float,
+    stop_band: float = 1.0,
+    stop_speed: float = 0.1,
+) -> Tuple[int, int, int]:
     """
-    The start point of the upcast.
+    Gets the stop of the CTD at the bottom and at the end of the upcast.
 
+    The stops are searched where the pressure, smoothed over 1 s, is within
+    ``stop_band`` of the deepest point, and within ``stop_band`` of the
+    lowest pressure after the bottom (the last stop, or the surface). Heave
+    during a stop and bottle stops on the upcast don't matter there. Inside
+    these bands, the CTD is stopped while its speed (regression over 2 s)
+    is below ``stop_speed``.
 
     Parameters
     ----------
-    ind_dc_end: int
-        The index of the downcast end point
-    smooth_velo: np.ndarray
-        The filtered pressure array
+    pressure: np.ndarray
+        Pressure array
+    sample_interval: float
+        Time between two scans, in seconds
+    stop_band: float
+        Pressure band around the stops, in dbar (Default value = 1.0)
+    stop_speed: float
+        Speed below which the CTD is stopped, in dbar/s (Default value = 0.1)
 
     Returns
     -------
-    Index of upcast start point.
+    The indices where the CTD stops at the bottom, leaves the bottom, and
+    stops at the end of the upcast.
     """
-    upcast_velo_mean = np.mean(smooth_velo[ind_dc_end : len(smooth_velo)])
-    for i in range(ind_dc_end, len(smooth_velo)):
-        if smooth_velo[i] < upcast_velo_mean * 0.5:
-            return i
-    logger.warning("Could not find the upcast start.")
-    return None
+    smoothed = savgol(pressure, sample_interval, max(1, 3 * sample_interval))
+    speed = savgol(pressure, sample_interval, 2, deriv=1)
 
+    # bottom stop: from the first slow scan before the deepest point to the
+    # last scan before the CTD rises out of the band. The deepest point is
+    # the split of LoopRemoval and BinAvg, so it lies within the stop.
+    deepest = get_downcast_end(pressure, sample_interval)
+    at_bottom = np.flatnonzero(smoothed >= smoothed[deepest] - stop_band)
+    arrival, departure = at_bottom[0], at_bottom[-1]
+    slow = np.flatnonzero(speed[arrival:deepest] < stop_speed)
+    down_end = arrival + slow[0] if len(slow) else deepest
+    not_rising = np.flatnonzero(speed[deepest : departure + 1] > -stop_speed)
+    up_start = deepest + not_rising[-1] if len(not_rising) else deepest
 
-def get_upcast_end(ind_dc_end: int, smooth_velo: np.ndarray) -> int | None:
-    """
-    The end point of the upcast.
-
-
-    Parameters
-    ----------
-    ind_dc_end: int
-        The index of the downcast end point
-    smooth_velo: np.ndarray
-        The filtered pressure array
-
-    Returns
-    -------
-    Index of upcast end point.
-    """
-    upcast_velo_mean = np.mean(smooth_velo[ind_dc_end : len(smooth_velo)])
-    for i in range(len(smooth_velo) - 1, ind_dc_end, -1):
-        if smooth_velo[i] < upcast_velo_mean * 0.5:
-            return i
-    logger.warning("Could not find the upcast end.")
-    return None
+    # end stop: the first slow scan near the lowest pressure after the bottom
+    after_bottom = smoothed[up_start:]
+    near_end = np.flatnonzero(
+        after_bottom <= np.nanmin(after_bottom) + stop_band
+    )
+    end_arrival = up_start + near_end[0]
+    slow = np.flatnonzero(speed[end_arrival:] > -stop_speed)
+    up_end = end_arrival + slow[0] if len(slow) else len(pressure) - 1
+    return int(down_end), int(up_start), int(up_end)
 
 
 def soaking_detection(

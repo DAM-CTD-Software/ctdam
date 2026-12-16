@@ -373,13 +373,40 @@ def test_cast_borders_module():
         ds = parse(file)
         if "descent_rate" not in ds:
             continue
-        borders = CastBorders()(ds=ds).meta.provenance["castborders"]
+        uncut = CastBorders()(ds=ds, arguments={"cast_type": "none"})
+        assert uncut.sizes["scan"] == ds.sizes["scan"], file.name
+        borders = uncut.meta.provenance["castborders"]
+        assert borders["cut"] == "none", file.name
         down_start = int(borders["down_start"])
         down_end = int(borders["down_end"])
-        assert down_start < down_end, file.name
-        # the downcast ends at the deepest point, pressure noise is 0.03 dbar
-        pressure = ds.pressure.values
-        assert pressure[down_end] > np.nanmax(pressure) - 0.2, file.name
+        assert down_start < down_end <= int(borders["up_end"]), file.name
+
+    # the downcast ends where the CTD stops at the bottom, so the deepest
+    # bin stays (the edge of the 1 dbar band alone would lose it)
+    ds = parse(test_cnv)
+    downcast = CastBorders()(ds=ds, arguments={"cast_type": "down"})
+    deepest_bin = BinAvg()(downcast).pressure.max().item()
+    assert deepest_bin == BinAvg()(ds).pressure.max().item()
+
+    # the TOB leaves the water: the upcast ends at the surface (in air
+    # 0.7 dbar), not at the edge of the band
+    tob = parse(base_path / "other" / "IB051044.TOB")
+    upcast = CastBorders()(ds=tob, arguments={"cast_type": "up"})
+    assert upcast.pressure.values[-1] < 1
+
+    # a cast with bottle stops on the upcast and a stop at the end
+    ds = parse(hex_path / "M206_011_2_010.hex")
+    up = CastBorders()(ds=ds, arguments={"cast_type": "up"})
+    borders = up.meta.provenance["castborders"]
+    start, end = int(borders["up_start"]), int(borders["up_end"])
+    # stopped (heave of about 1 dbar) for 30 s before the start and after
+    # the end, rising by more than 4 dbar after the start and before the end
+    pressure = ds.pressure.values
+    window = 30 * 24
+    assert np.ptp(pressure[start - window : start]) < 2
+    assert pressure[start] - pressure[start + window] > 4
+    assert pressure[end - window] - pressure[end] > 4
+    assert np.ptp(pressure[end : end + window]) < 2
 
 
 def test_bottles_after_cast_border_crop():
