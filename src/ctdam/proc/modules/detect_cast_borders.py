@@ -10,6 +10,11 @@ logger = logging.getLogger(__name__)
 class CastBorders(Module):
     """
     Detect cast borders from pressure data.
+
+    Crops the data to the downcast ("down"), the upcast ("up") or both
+    ("full", default), without the soaking at the start, the stop at the
+    bottom (for "down" and "up") and the last stop at the end. "none" only
+    records the borders, without cropping.
     """
 
     synonyms = ["cast_borders", "cast_limits", "limits"]
@@ -39,12 +44,13 @@ class CastBorders(Module):
 
         borders = get_cast_borders(
             pressure=pressure,
-            cast=cast_type,
+            cast="full" if cast_type == "none" else cast_type,
             sample_interval=1 / self.sample_rate,
             **self.arguments,
         )
 
-        self.arguments = {**self.arguments, **borders}
+        # the part of the cast that was kept, "none" for no cut
+        self.arguments = {**self.arguments, **borders, "cut": cast_type}
 
         if not self.arguments.pop("debug", False):
             self.arguments.pop("fd_minima", False)
@@ -59,6 +65,12 @@ class CastBorders(Module):
         if cast_type == "up":
             self._crop(
                 borders["up_start"],
+                borders["up_end"] + 1,
+            )
+
+        if cast_type == "full":
+            self._crop(
+                borders["down_start"],
                 borders["up_end"] + 1,
             )
 
