@@ -388,11 +388,24 @@ def test_cast_borders_module():
     deepest_bin = BinAvg()(downcast).pressure.max().item()
     assert deepest_bin == BinAvg()(ds).pressure.max().item()
 
+    # a second run applies the recorded borders and ignores detection
+    # parameters (stop_speed=1e9 would move the end of the downcast)
+    uncut = CastBorders()(ds, {"cast_type": "none"})
+    again = CastBorders()(uncut, {"cast_type": "down", "stop_speed": 1e9})
+    assert np.array_equal(again.scan, downcast.scan)
+    # scans that were cut away are gone
+    again = CastBorders()(downcast, {"cast_type": "up"})
+    assert again.sizes == downcast.sizes
+
     # the TOB leaves the water: the upcast ends at the surface (in air
     # 0.7 dbar), not at the edge of the band
     tob = parse(base_path / "other" / "IB051044.TOB")
     upcast = CastBorders()(ds=tob, arguments={"cast_type": "up"})
     assert upcast.pressure.values[-1] < 1
+    # the recorded borders also apply to data that was cut already
+    full = CastBorders()(tob, {"cast_type": "full"})
+    again = CastBorders()(full, {"cast_type": "up"})
+    assert np.array_equal(again.scan, upcast.scan)
 
     # a cast with bottle stops on the upcast and a stop at the end
     ds = parse(hex_path / "M206_011_2_010.hex")
