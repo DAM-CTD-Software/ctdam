@@ -2,6 +2,109 @@
 
 <!-- version list -->
 
+## v3.0.0 (2026-12-17)
+
+### Bug Fixes
+
+- **conv**: Downcast ends at the deepest point
+  ([`593c114`](https://github.com/DAM-CTD-Software/ctdam/commit/593c114afb34bf157f6928a6c3478c7174ab8ea0))
+
+- **conv**: Handling nan gaps in smoothing
+  ([`e5e0b76`](https://github.com/DAM-CTD-Software/ctdam/commit/e5e0b76e0becf318d67da854a9af17d200828a4c))
+
+- **conv**: Sophisticated bottom and end detection
+  ([`e3fd426`](https://github.com/DAM-CTD-Software/ctdam/commit/e3fd426752263c1ccdff5488da4e077f0de9c7c0))
+
+- **entry**: Skip failed casts with and without multiprocessing
+  ([`d93c237`](https://github.com/DAM-CTD-Software/ctdam/commit/d93c237db923787f4ec8569a843017090633fff9))
+
+- **parser**: .TOB file parsing time as coordinate instead of dimension
+  ([`b55c768`](https://github.com/DAM-CTD-Software/ctdam/commit/b55c768a1024bfb258fa739a9f1e4e753364cb9e))
+
+- **proc**: Binning raises clear errors instead of returning unbinned data
+  ([`610bc1a`](https://github.com/DAM-CTD-Software/ctdam/commit/610bc1a8fa28246d13564cc8bc50908ef20bd217))
+
+- **proc**: Celltm refuses binned data
+  ([`69ec8e2`](https://github.com/DAM-CTD-Software/ctdam/commit/69ec8e26a2950e08b307fd47f9c934d3e674b02a))
+
+- **proc**: Clear and consistent missing module name handling
+  ([`6163309`](https://github.com/DAM-CTD-Software/ctdam/commit/6163309695938b82522bcf5ebdfffee4b62de686))
+
+- **proc**: Correctly handle missing values in celltm
+  ([`174554a`](https://github.com/DAM-CTD-Software/ctdam/commit/174554aa247a5e0ae6777c9f66bcf51c52959f34))
+
+- **proc**: Handle multiple cast_borders
+  ([`8a531e9`](https://github.com/DAM-CTD-Software/ctdam/commit/8a531e9b66182415ea3a157e2127cf0fedbf3b99))
+
+- **proc**: Ingnore NaNs in wfilter instead of setting to 0
+  ([`cdb7f28`](https://github.com/DAM-CTD-Software/ctdam/commit/cdb7f28b4808e725f44bc32bb1e1d95489ec8371))
+
+- **proc**: Processing functions consistently return new datasets
+  ([`450b6f1`](https://github.com/DAM-CTD-Software/ctdam/commit/450b6f13946958bd5ec41d2613e117c09d7b99f2))
+
+- **proc**: Skip instruments with missing default parameters in celltm
+  ([`1109426`](https://github.com/DAM-CTD-Software/ctdam/commit/11094269d00789b874aed1125ada7880dbd671e4))
+
+- **proc**: Use correct bottle module name
+  ([`19c0582`](https://github.com/DAM-CTD-Software/ctdam/commit/19c0582b3c9ad51a57f44bc6df5f600200e2fa1e))
+
+- **proc**: Use correct default names
+  ([`a422347`](https://github.com/DAM-CTD-Software/ctdam/commit/a4223471280f4fdf2f8aa42e23ae99fdc8a0045a))
+
+- **proc**: Use the correct time constant in celltm
+  ([`93770de`](https://github.com/DAM-CTD-Software/ctdam/commit/93770deefaf10c9507dfc5b1aa6186b8a3ebbb11))
+
+- **proc**: Wfilter setting handling
+  ([`003894c`](https://github.com/DAM-CTD-Software/ctdam/commit/003894c47b963b517d540ee6a4eff8c0ef1cbcab))
+
+- **proc**: Wfilter shifted data in time due to non-centered window
+  ([`563c456`](https://github.com/DAM-CTD-Software/ctdam/commit/563c45689709a631f18ab868685eb210fddfc1f9))
+
+- **proc**: Workflow accessor no longer keeps the modules of its first call
+  ([`545f39e`](https://github.com/DAM-CTD-Software/ctdam/commit/545f39e4a6007187bdad2ec97e3e6b8f916422c1))
+
+### Documentation
+
+- **proc**: Updated processing usage description to always re-assign datasets
+  ([`b3e50d0`](https://github.com/DAM-CTD-Software/ctdam/commit/b3e50d0f9d8fc154aa07846543b93d3f29954151))
+
+### Features
+
+- **parser**: Calculate descent rate upon parsing
+  ([`3e4587b`](https://github.com/DAM-CTD-Software/ctdam/commit/3e4587be335df234a389243ea9c50c2f54b7cf07))
+
+- **proc**: Binning differentiates and handles up- and downcast
+  ([`3f8809a`](https://github.com/DAM-CTD-Software/ctdam/commit/3f8809abb78ca64749403d8cfde575f26727a8d7))
+
+- **proc**: Consolidated loop removal methods
+  ([`51ca03f`](https://github.com/DAM-CTD-Software/ctdam/commit/51ca03f00beb4b26d1008876b6cc64e8c4b4b827))
+
+- **proc**: Correct loop removal on upcast data
+  ([`f9906c5`](https://github.com/DAM-CTD-Software/ctdam/commit/f9906c5981732903b655305c5270778897130af2))
+
+- **proc**: Recompute salinity and oxygen after celltm correction
+  ([`5afe47c`](https://github.com/DAM-CTD-Software/ctdam/commit/5afe47c5eb3e125bb8f588df7b9e46f29a356f32))
+
+- **proc**: Using morison et al. for improved celltm correction
+  ([`3d988c3`](https://github.com/DAM-CTD-Software/ctdam/commit/3d988c3e8c6f483a8b0e3d7bac2e109bea19c5c3))
+
+### Refactoring
+
+- **conv**: General filtering function for windowed smoothing and derivatives
+  ([`4870274`](https://github.com/DAM-CTD-Software/ctdam/commit/487027497d57f842b56f26d104ba052b1e1e0155))
+
+- **conv**: Using savgol helper function with sample interval in cast_borders
+  ([`76d5d0a`](https://github.com/DAM-CTD-Software/ctdam/commit/76d5d0aec3d6cbadb6650e4c5b3a7774933f1f0f))
+
+### Testing
+
+- Consistently write temporary files to tmp_path
+  ([`ae67343`](https://github.com/DAM-CTD-Software/ctdam/commit/ae67343419133c0ddb6553b3628b5aad86252e56))
+
+- **proc**: Removed unused linear interpolation test
+  ([`949d171`](https://github.com/DAM-CTD-Software/ctdam/commit/949d1714a40bd7d9f0264f7c0ec91c24e666f19c))
+
+
 ## v2.20.0 (2026-12-09)
 
 ### Bug Fixes
