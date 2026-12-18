@@ -1,10 +1,20 @@
 import numpy as np
 import pandas as pd
+import pytest
+from conftest import cnv_path
 from munch import Munch
 from numpy.testing import assert_allclose
 
 from ctdam.conv import raw_conversion
 from ctdam.conv.pressure_rating import guess_pressure_rating
+from ctdam.conv.unit_conversion import (
+    get_potential_density,
+    oxygen_mlperl_to_umolperkg,
+    oxygen_mlperl_to_umolperl,
+    oxygen_umolperkg_to_umolperl,
+    oxygen_umolperl_to_umolperkg,
+)
+from ctdam.parser.seabird_data_files import CnvFile
 
 
 def test_user_polynomial_conversion():
@@ -46,3 +56,43 @@ def test_guess_pressure_rating():
     }
 
     assert guess_pressure_rating(calibration) == 3000
+
+
+@pytest.mark.parametrize(
+    "file_path", sorted(cnv_path.glob("*.cnv")), ids=lambda p: p.name
+)
+def test_oxygen_unit_conversions_match_seabird(file_path):
+    """Compare against the oxygen that Sea-Bird wrote in ml/l and umol/kg.
+    Files that were binned or processed after deriving oxygen differ by up to
+    0.2 %, the unprocessed ones by less than 0.01 %. Using in-situ instead of
+    potential density gives up to 0.7 % on the deeper casts."""
+    cnv = CnvFile(file_path)
+    if not {"sbeox0ML/L", "sbox0Mm/Kg"} <= cnv.data.keys():
+        pytest.skip("No Sea-Bird oxygen in both ml/l and umol/kg.")
+    ml_per_l = np.asarray(cnv.data["sbeox0ML/L"], dtype=float)
+    umol_per_kg = np.asarray(cnv.data["sbox0Mm/Kg"], dtype=float)
+    sigma_theta = get_potential_density(
+        practical_salinity=cnv.data["sal00"],
+        temperature=cnv.data["t090C"],
+        pressure=cnv.data["prDM"],
+        longitude=cnv.start_position[1],
+        latitude=cnv.start_position[0],
+    )
+    umol_per_l = ml_per_l * 44.66
+
+    assert_allclose(oxygen_mlperl_to_umolperl(ml_per_l), umol_per_l)
+    assert_allclose(
+        oxygen_mlperl_to_umolperkg(ml_per_l, sigma_theta),
+        umol_per_kg,
+        rtol=2.5e-3,
+    )
+    assert_allclose(
+        oxygen_umolperl_to_umolperkg(umol_per_l, sigma_theta),
+        umol_per_kg,
+        rtol=2.5e-3,
+    )
+    assert_allclose(
+        oxygen_umolperkg_to_umolperl(umol_per_kg, sigma_theta),
+        umol_per_l,
+        rtol=2.5e-3,
+    )
