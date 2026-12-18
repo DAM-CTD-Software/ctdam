@@ -44,10 +44,18 @@ def ds():
     return parse(test_cnv)
 
 
-def test_alignctd(ds):
-    oxy = ds.oxygen.copy(deep=True)
-    new_ds = ds.proc.module("alignctd")
-    assert_different_np_array(oxy, new_ds.oxygen.values, new_ds)
+def test_alignctd_matches_seabird():
+    """EMB356_11-1_aligned.cnv is EMB356_11-1.cnv after Sea-Bird's Align CTD
+    with all oxygen columns advanced by 3 s."""
+    ds = parse(test_cnv)
+    seabird = parse(cnv_path / "EMB356_11-1_aligned.cnv")
+    aligned = AlignCTD()(ds, {"oxygen": 3})
+    last_3_seconds = 3 * 24
+    np.testing.assert_array_equal(
+        aligned.oxygen[:-last_3_seconds], seabird.oxygen[:-last_3_seconds]
+    )
+    # Sea-Bird writes its bad flag there instead of NaN
+    assert np.isnan(aligned.oxygen[-last_3_seconds:]).all()
 
 
 def test_wildedit_geomar_logic(ds):
@@ -223,7 +231,7 @@ def test_wfilter(ds, create_files: bool):
         assert_different_np_array(
             pre_ds[param].data, new_ds[param].data, new_ds
         )
-    # NaN, here at the start of oxygen after AlignCTD, stay NaN and don't
+    # NaN, here at the end of oxygen after AlignCTD, stay NaN and don't
     # pull their neighbours towards 0
     aligned = AlignCTD()(pre_ds)
     oxygen = aligned.oxygen.values

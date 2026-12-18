@@ -151,6 +151,10 @@ class LoopRemoval(Module):
 class AlignCTD(Module):
     """
     Align the given parameter columns.
+
+    Like Sea-Bird's Align CTD, a positive value in seconds advances the
+    parameter: each scan gets the value measured that many seconds later.
+    Advances are rounded to whole scans; the last scans become NaN.
     """
 
     synonyms = ["align"]
@@ -172,9 +176,9 @@ class AlignCTD(Module):
         for parameter in self.arguments:
             if not self._check_parameter_existence(parameter):
                 raise MissingParameterError(self.name, parameter)
-        for name, value in self.arguments.items():
-            value *= self.ds.access.sample_rate
-            self.ds[name] = self.ds[name].shift(scan=value)
+        for name, seconds in self.arguments.items():
+            scans = int(round(seconds * self.ds.access.sample_rate))
+            self.ds[name] = self.ds[name].shift(scan=-scans)
         return return_value
 
 
