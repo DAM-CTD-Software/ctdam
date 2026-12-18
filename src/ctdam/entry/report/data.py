@@ -33,7 +33,7 @@ column_mapper = {
     "turbidity": "Turbidity (Nephelometric turbidity unit) [NTU] (CTD, {})",
     "spar": "SPAR (CTD, {})",
     "par_biosphericallicorchelsea": "Radiation, photosynthetically active (CTD, {})",
-    "density": "Density, sigma-theta [kg/m**3]",
+    "sigma_theta": "Density, sigma-theta [kg/m**3]",
     "altimeter": "Height above sea floor/altitude [m] (Altimeter, CTD, {})",
     "wetCDOM": "fCDOM (mg/m**3)",
     "longitude": "Longitude",
@@ -176,29 +176,19 @@ class Hex2pyData(Casts):
 
     def add_other_oxygen_formats(self):
         for cast in self.data:
-            # potential density
+            # potential density anomaly
             cast.add.teos10_vars()
-            # umol/L
-            o_umol_l = oxygen_umolperkg_to_umolperl(cast.oxygen, cast.density)
-            try:
-                _ = cast.oxygen.data.shape[1]
-                dims = (cast.access.dims[0], "sensor")
-            except IndexError:
-                dims = (cast.access.dims[0],)
-
-            cast["ox_umol_l"] = (
-                dims,
-                o_umol_l.data,
-                {},
-            )
-
-            # ml/L
-            o_ml_l = o_umol_l / 44660
-            cast["ox_ml_l"] = (
-                dims,
-                o_ml_l.data,
-                {},
-            )
+            sigma_theta = cast.sigma_theta
+            # a single oxygen sensor sits on the primary strand
+            if (
+                "sensor" in sigma_theta.dims
+                and "sensor" not in cast.oxygen.dims
+            ):
+                sigma_theta = sigma_theta.sel(sensor="primary", drop=True)
+            o_umol_l = oxygen_umolperkg_to_umolperl(cast.oxygen, sigma_theta)
+            # without the attrs of oxygen (units, uncertainty in umol/kg)
+            cast["ox_umol_l"] = (o_umol_l.dims, o_umol_l.data)
+            cast["ox_ml_l"] = (o_umol_l.dims, o_umol_l.data / 44.66)
 
     def read_sensor_info_and_create_report(self, *args, **kwargs):
         if len(self.sensor_info) > 1:
