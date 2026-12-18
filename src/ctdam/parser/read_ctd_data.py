@@ -2,7 +2,7 @@ import json
 import logging
 import re
 import warnings
-from datetime import datetime
+from datetime import datetime, timezone
 from inspect import getmembers, isfunction
 from pathlib import Path
 
@@ -672,7 +672,10 @@ def sst2xarray(input_path: Path | str, delimiter: str = " ") -> xr.Dataset:
             time_str = row[time_ind] if time_ind < len(row) else "00:00:00"
             try:
                 dt = datetime.strptime(date_str + time_str, combined_fmt)
-                serial_times.append(dt.timestamp())
+                # assumes the probe clock runs on UTC
+                serial_times.append(
+                    dt.replace(tzinfo=timezone.utc).timestamp()
+                )
             except ValueError:
                 serial_times.append(np.nan)
 

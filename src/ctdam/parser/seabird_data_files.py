@@ -2,7 +2,7 @@ import contextlib
 import io
 import logging
 import re
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Tuple, Union
 
@@ -288,9 +288,10 @@ class CnvFile(SeabirdDataFile):
             data = [timedelta(days=float(time)) for time in self.data["timeJ"]]
         else:
             return np.ndarray([])
-        return np.array(
-            [(self.start_time + d).timestamp() for d in data]
-        ).astype("float")
+        start_time = self.start_time.replace(tzinfo=timezone.utc)
+        return np.array([(start_time + d).timestamp() for d in data]).astype(
+            "float"
+        )
 
 
 class HexFile(SeabirdDataFile):
@@ -411,7 +412,9 @@ class HexFile(SeabirdDataFile):
         # build time vector holding seconds since start, called 'timeS'
         # in the Sea-Bird world
         seconds_since_start = np.arange(self.raw_ds.scan.size) * (1 / 24)
-        start_time_posix = self.start_time.timestamp()
+        start_time_posix = self.start_time.replace(
+            tzinfo=timezone.utc
+        ).timestamp()
         corrected_time_array = seconds_since_start + start_time_posix
         return corrected_time_array.astype("float")
 
@@ -614,10 +617,12 @@ class BottleFile(SeabirdDataFile):
         self.df.Date = pd.to_datetime(self.df.Date)
         timestamp = []
         for datepoint, timepoint in zip(self.df.Date, self.df.Time):
+            # the scan times in .btl files are UTC, like the cnv start time
             timestamp.append(
                 datetime.combine(
                     datepoint,
                     time.fromisoformat(str(timepoint)),
+                    tzinfo=timezone.utc,
                 ).timestamp()
             )
         self.df.insert(2, "unixtime", timestamp)

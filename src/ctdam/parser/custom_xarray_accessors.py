@@ -1331,7 +1331,9 @@ class ExportAccessor:
             data = ds.where(ds.bottle_info == bottle_id, drop=True)
             data = data.drop_vars("bottle_info")
             values = data.to_array().T
-            timestamp = datetime.fromtimestamp(float(np.mean(data.time)))
+            timestamp = datetime.fromtimestamp(
+                float(np.mean(data.time)), tz=timezone.utc
+            )
 
             statistics = {
                 "avg": np.nanmean(values, axis=0),
