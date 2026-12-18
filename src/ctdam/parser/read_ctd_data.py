@@ -489,8 +489,8 @@ def read_hex(path_to_hex_file: Path | str) -> xr.Dataset:
                         latitude=hex_file.start_position[0],
                     )
                     # Convert the polynomial's µmol/L output to µmol/kg.
-                    converted_data = (
-                        converted_data * 1000 / (potential_density + 1000)
+                    converted_data = oxygen_umolperl_to_umolperkg(
+                        converted_data, potential_density
                     )
                     oxygen_models.append("PyroScience")
 

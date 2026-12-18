@@ -6,17 +6,10 @@ import pandas as pd
 from scipy import stats
 
 from ctdam.conv.calculations import savgol
-
-
-def calculate_tau(temp, pressure, cal):
-    """Calculate sensor time constant tau(T,P)."""
-    D0 = float(cal.D0)
-    D1 = float(cal.D1)
-    D2 = float(cal.D2)
-    tau20 = float(cal.Tau20)
-
-    tau = tau20 * D0 * np.exp(D1 * pressure + D2 * (temp - 20))
-    return tau
+from ctdam.conv.unit_conversion import (
+    get_potential_density,
+    oxygen_mlperl_to_umolperkg,
+)
 
 
 def calculate_oxsol(temp, salinity):
@@ -158,7 +151,6 @@ def salinity(
 
 
 KELVIN_OFFSET_0C = 273.15
-KELVIN_OFFSET_25C = 298.15
 
 
 def convert_sbe43_oxygen(
@@ -265,30 +257,7 @@ def _convert_sbe43_oxygen(
 ) -> np.ndarray:
     """Convert SBE43 voltage to oxygen in ml/L."""
 
-    # SBE43 oxygen solubility coefficients
-    a0 = 2.00907
-    a1 = 3.22014
-    a2 = 4.05010
-    a3 = 4.94457
-    a4 = -0.256847
-    a5 = 3.88767
-
-    b0 = -0.00624523
-    b1 = -0.00737614
-    b2 = -0.0103410
-    b3 = -0.00817083
-
-    c0 = -0.000000488682
-
-    ts = np.log(
-        (KELVIN_OFFSET_25C - temperature) / (KELVIN_OFFSET_0C + temperature)
-    )
-
-    a_term = a0 + a1 * ts + a2 * ts**2 + a3 * ts**3 + a4 * ts**4 + a5 * ts**5
-    b_term = salinity * (b0 + b1 * ts + b2 * ts**2 + b3 * ts**3)
-    c_term = c0 * salinity**2
-
-    solubility = np.exp(a_term + b_term + c_term)
+    solubility = calculate_oxsol(temperature, salinity)
 
     # Tau correction
     tau = (
@@ -341,30 +310,15 @@ def oxygen(
         sample_interval=sample_interval,
     )
 
-    absolute_salinity = gsw.SA_from_SP(
-        salinity,
-        pressure,
-        0.0,
-        0.0,
+    potential_density = get_potential_density(
+        practical_salinity=salinity,
+        temperature=temperature,
+        pressure=pressure,
+        longitude=0.0,
+        latitude=0.0,
     )
 
-    conservative_temperature = gsw.CT_from_t(
-        absolute_salinity,
-        temperature,
-        pressure,
-    )
-
-    potential_density = gsw.sigma0(
-        absolute_salinity,
-        conservative_temperature,
-    )
-
-    # ml/L -> µmol/kg
-    oxygen_umol_per_kg = (
-        oxygen_ml_per_l * 44660.0 / (potential_density + 1000.0)
-    )
-
-    return oxygen_umol_per_kg
+    return oxygen_mlperl_to_umolperkg(oxygen_ml_per_l, potential_density)
 
 
 def par_biosphericallicorchelsea(
