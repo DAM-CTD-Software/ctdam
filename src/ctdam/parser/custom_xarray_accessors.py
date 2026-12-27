@@ -1136,9 +1136,15 @@ class ExportAccessor:
         ]
         full_array = self._ds.access.numpy_array(ds, cnv_compliant=True)
 
+        def format_value(value, output_format: str) -> str:
+            # the bad flag only fits into the table in scientific notation
+            if value == bad_flag:
+                return f"{bad_flag:.3e}".rjust(11)
+            return output_format.format(value)[:10].rjust(11)
+
         for row in full_array:
             formatted_row = [
-                output_format.format(elem)[:10].rjust(11)
+                format_value(elem, output_format)
                 for elem, output_format in zip(row, output_formats)
             ]
             formatted_row = "".join(formatted_row)

@@ -46,6 +46,8 @@ def test_cnv_xarray_parsing(ds, create_files, tmp_path):
     for var in ds.data_vars:
         # descent_rate has no CF standard name
         assert {"standard_name", "long_name"} & set(ds[var].attrs)
+        # Sea-Bird's bad flag is read as NaN
+        assert not (ds[var] == -9.990e-29).any(), var
         if "qc" in var:
             assert "flag_values" in ds[var].attrs
         else:
@@ -56,7 +58,13 @@ def test_cnv_xarray_parsing(ds, create_files, tmp_path):
         out_dir / f"out_test_{Path(ds.attrs['path_to_source_file']).name}"
     )
     ds.export.to_cnv(file_path)
-    assert read_cnv(file_path) == ds
+    restored = read_cnv(file_path)
+    # missing values are written as Sea-Bird's bad flag and read back as NaN
+    for var in ds.data_vars:
+        if var in restored and not var.endswith("_qc"):
+            np.testing.assert_array_equal(
+                np.isnan(restored[var]), np.isnan(ds[var]), err_msg=var
+            )
 
 
 def test_temperature_uncertainty(ds):

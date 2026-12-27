@@ -264,6 +264,9 @@ class CnvFile(SeabirdDataFile):
             full_data_array = np.array(row_list, dtype=float)
         except ValueError as error:
             raise UnexpectedFileFormat("CnvFile", str(error))
+        # Sea-Bird marks missing values with its bad flag. Not read from the
+        # header: older ctdam versions wrote 'bad_flag = -0.0000' there.
+        full_data_array[full_data_array == -9.990e-29] = np.nan
 
         assert len(shortnames) == full_data_array.shape[1], (
             "unmatching cnv header and data"

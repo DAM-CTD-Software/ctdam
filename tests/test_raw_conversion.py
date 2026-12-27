@@ -78,11 +78,6 @@ def test_oxygen_unit_conversions_match_seabird(file_path):
         longitude=cnv.start_position[1],
         latitude=cnv.start_position[0],
     )
-    # leave out scans where Sea-Bird wrote its bad flag, e.g. after Align CTD
-    valid = ml_per_l != -9.990e-29
-    ml_per_l = ml_per_l[valid]
-    umol_per_kg = umol_per_kg[valid]
-    sigma_theta = sigma_theta[valid]
     umol_per_l = ml_per_l * 44.66
 
     assert_allclose(oxygen_mlperl_to_umolperl(ml_per_l), umol_per_l)
