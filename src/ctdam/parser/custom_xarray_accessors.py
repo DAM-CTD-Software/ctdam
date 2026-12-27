@@ -856,13 +856,20 @@ class ExportAccessor:
         Parameters
         ----------
         file_path: Path | str :
-            The path to the new file.
+            The path to the new file, by default the source file with a .cnv
+            suffix. Writing to the source file itself raises a ValueError.
         reduced_header: bool :
             Whether to use a reduced metadata header.
         bad_flag :
             The value to consider as bad flag.
         """
         file_path = Path(file_path) if file_path else self._ds.access.path
+        file_path = file_path.with_suffix(".cnv")
+        if file_path.resolve() == self._ds.access.path.resolve():
+            raise ValueError(
+                f"{file_path} is the source file of this dataset, give "
+                "another path"
+            )
         # create output format
         ds = self._ds.copy(deep=True)
 
@@ -880,7 +887,7 @@ class ExportAccessor:
         # writing content out
         try:
             with open(
-                file_path.with_suffix(".cnv"),
+                file_path,
                 "w",
                 encoding="latin-1",
                 newline="\r\n",

@@ -28,6 +28,23 @@ def test_cnv_to_xarray_method(tmp_path):
     assert_identical(actual, expected)
 
 
+def test_cnv_export_keeps_source_file(tmp_path):
+    # on a copy, so a broken check can't overwrite the test data
+    source = tmp_path / "EMB356_11-1.cnv"
+    source.write_bytes((cnv_path / source.name).read_bytes())
+    ds = parse(source)
+
+    with pytest.raises(ValueError):
+        ds.export.to_cnv()
+    with pytest.raises(ValueError):
+        ds.export.to_cnv(tmp_path / "EMB356_11-1")
+    assert source.read_bytes() == (cnv_path / source.name).read_bytes()
+
+    # any other path is written
+    ds.export.to_cnv(tmp_path / "other.cnv")
+    assert (tmp_path / "other.cnv").exists()
+
+
 def test_sensor_metadata_exists(ds):
     assert ds.meta.sensors
 
