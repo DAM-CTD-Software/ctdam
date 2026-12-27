@@ -128,7 +128,9 @@ def wildedit_geomar(
         The size of the sliding window.
          (Default value = 50)
     minstd: float
-        The minimum standard deviation threshold to flag data.
+        Lower limit for the standard deviation used for flagging. The value
+        step of the data (10th percentile of the non-zero changes between
+        neighbouring scans) is used instead if it is larger.
          (Default value = 0)
 
     Returns
@@ -141,6 +143,17 @@ def wildedit_geomar(
         raise ValueError("window_size must be >= 10")
 
     data = np.asarray(data, dtype=float)
+
+    # Signals with coarse value steps (e.g. fluorescence at depth or SPAR at
+    # night) have windows without any variation. Never use a standard
+    # deviation below the value step, otherwise a single step counts as an
+    # outlier. The smallest changes between neighbouring scans are one step;
+    # the 10th percentile instead of the smallest change ignores a few
+    # values off the step grid.
+    changes = np.abs(np.diff(data[~np.isnan(data)]))
+    changes = changes[changes > 0]
+    if changes.size > 0:
+        minstd = max(minstd, np.percentile(changes, 10))
 
     if flag.size > 0:
         flag = np.asarray(flag)
