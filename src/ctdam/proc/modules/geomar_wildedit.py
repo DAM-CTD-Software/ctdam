@@ -3,8 +3,6 @@ from typing import Tuple
 
 import numpy as np
 import xarray as xr
-from scipy.interpolate import interp1d
-from scipy.ndimage import uniform_filter1d
 
 from ctdam.proc.module import Module
 from ctdam.proc.utils import is_directly_measured_value
@@ -155,30 +153,26 @@ def wildedit_geomar(
     if changes.size > 0:
         minstd = max(minstd, np.percentile(changes, 10))
 
+    # Missing values and scans flagged by an earlier parameter don't enter
+    # the statistics.
+    good = ~np.isnan(data)
     if flag.size > 0:
-        flag = np.asarray(flag)
-
-        good_indices = np.where(flag == 1)[0]
-        if good_indices.size > 1:
-            interp_func = interp1d(
-                good_indices,
-                data[good_indices],
-                kind="nearest",
-                fill_value="extrapolate",
-                bounds_error=False,
-            )
-            data = interp_func(np.arange(len(data)))
+        good &= ~np.asarray(flag, dtype=bool)
 
     def running_mean_std(
-        data: np.ndarray, window_size: int
+        data: np.ndarray, good: np.ndarray, window_size: int
     ) -> Tuple[np.ndarray, np.ndarray]:
-        """Fast running mean and standard deviation using uniform filter."""
-        mean = uniform_filter1d(data, size=window_size, mode="nearest")
-        mean_sq = uniform_filter1d(data**2, size=window_size, mode="nearest")
-        var = mean_sq - mean**2
-        var = np.maximum(0, var)
-        std = np.sqrt(var)
-        return mean, std
+        """Running mean and standard deviation over the good scans only."""
+        window = np.ones(window_size)
+        values = np.where(good, data, 0.0)
+        count = np.convolve(good, window, mode="same")
+        total = np.convolve(values, window, mode="same")
+        total_sq = np.convolve(values**2, window, mode="same")
+        # windows without good scans give NaN, which flags nothing
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean = total / count
+            var = total_sq / count - mean**2
+        return mean, np.sqrt(np.maximum(var, 0))
 
     def flag_bad_points(
         x: np.ndarray,
@@ -197,15 +191,11 @@ def wildedit_geomar(
         return np.abs(x - mean) > threshold * std
 
     total_bad_mask = np.zeros_like(data, dtype=bool)
-    local_data = data.copy()
-
     threshold = std1
-    iteration = 0
 
     while True:
-        iteration += 1
-
-        mean, std = running_mean_std(local_data, window_size)
+        # outliers found so far leave the statistics as well
+        mean, std = running_mean_std(data, good & ~total_bad_mask, window_size)
         bad_mask = flag_bad_points(data, mean, std, threshold, minstd)
         new_bad_mask = bad_mask & ~total_bad_mask
 
@@ -213,19 +203,6 @@ def wildedit_geomar(
             break
 
         total_bad_mask |= new_bad_mask
-        good_indices = np.where(~total_bad_mask)[0]
-
-        if good_indices.size < 2:
-            break
-
-        interp_func = interp1d(
-            good_indices,
-            local_data[good_indices],
-            kind="cubic",
-            fill_value="extrapolate",
-            bounds_error=False,
-        )
-        local_data[new_bad_mask] = interp_func(np.where(new_bad_mask)[0])
         # switch to second threshold after first iteration
         threshold = std2
 
