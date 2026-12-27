@@ -88,8 +88,9 @@ class WildeditGEOMAR(Module):
                     da.data = new_data
                     if not self.arguments["flag_points"]:
                         all_wildedit_flags |= new_flag
-                        self.handle_new_flags(all_wildedit_flags)
                 return_value = True
+        if not self.arguments["flag_points"]:
+            self.handle_new_flags(all_wildedit_flags)
         return return_value
 
 

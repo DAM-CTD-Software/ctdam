@@ -98,6 +98,18 @@ def test_wildedit_geomar(file):
         assert abs(flagged_shifted - flagged) <= 1
 
 
+def test_wildedit_geomar_dual_sensors_only(ds):
+    # a cast with only dual-sensor parameters after pressure
+    ds = ds.drop_vars(
+        ["fluorescence", "turbidity", "par_biosphericallicorchelsea"]
+    )
+    ds.temperature.values[1000, 1] += 5
+
+    new_ds = ds.proc.module("wildedit_geomar", {"flag_points": False})
+
+    assert new_ds.flag.values[1000]
+
+
 def test_air_pressure_correction(ds):
     old_data = ds.pressure.copy(deep=True)
     new_ds = AirPressureCorrection()(ds=ds)
