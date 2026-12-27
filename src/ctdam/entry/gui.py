@@ -734,7 +734,8 @@ class MainWindow(QMainWindow):
             "remove_flags": True,
             # whether to write to disk
             "output_type": "cnv",
-            # the name of the new file, if none, the input files name will be used
+            # the name of the new file, only for a single cast, if none,
+            # the input file's name will be used
             "output_name": "",
             # the output directory, '.' is the working directory, if none, the
             # input directory will be used. Existing files get overwritten, but
