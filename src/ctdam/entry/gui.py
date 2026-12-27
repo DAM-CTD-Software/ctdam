@@ -736,8 +736,10 @@ class MainWindow(QMainWindow):
             "output_type": "cnv",
             # the name of the new file, if none, the input files name will be used
             "output_name": "",
-            # the path to the output directory to store the new file in, if none, the input
-            # directory will be used
+            # the output directory, '.' is the working directory, if none, the
+            # input directory will be used. Existing files get overwritten, but
+            # never the .cnv input file: use another directory, or an
+            # output_name for a single cast
             "output_dir": ".",
             # the parameters to print to the file, non-existent ones will be skipped
             "output_columns": [

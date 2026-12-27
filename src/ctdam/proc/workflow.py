@@ -91,17 +91,17 @@ class Workflow:
                 value = default_value
         return value
 
-    def new_file_path(self, file: Path = Path(".")) -> Path:
+    def new_file_path(self, file: Path) -> Path:
         """
         Creates the new output file path.
 
-        Takes the file type directory or the given output directory and joins
-        them with the given output name.
+        Joins the output directory with the output name or, if there is none,
+        the name of the source file.
 
         Parameters
         ----------
         file: Path
-            The current path to the target file.
+            The path to the source file.
 
         Returns
         -------
@@ -129,6 +129,7 @@ class Workflow:
         -------
         A CTDData instance.
         """
+        file_path = self.new_file_path(ds.access.path)
         output_module_info = {}
         for module_name, module_info in self.modules.items():
             proc_module = map_proc_name_to_class(module_name)
@@ -140,7 +141,7 @@ class Workflow:
         # handle output
         if self.output_type == "cnv":
             ds.export.to_cnv(
-                file_path=self.new_file_path(),
+                file_path=file_path,
                 bad_flag=self.bad_flag,
             )
         self.modules = output_module_info

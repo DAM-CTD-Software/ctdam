@@ -42,6 +42,39 @@ def test_process_entry_function():
     assert all(ds.access.binned for ds in processed)
 
 
+def test_workflow_cnv_output(tmp_path, monkeypatch):
+    # on copies of two real casts, so a wrong path can't touch the test data
+    sources = tmp_path / "in"
+    sources.mkdir()
+    names = ["EMB295_14-1.cnv", "MSM140_1.cnv"]
+    for name in names:
+        (sources / name).write_bytes((cnv_path / name).read_bytes())
+    settings = {"output_type": "cnv", "modules": {"airpressure": {}}}
+
+    # one file per cast, named after its source
+    process(
+        sources,
+        other_settings={**settings, "output_dir": tmp_path / "out"},
+        use_multiprocessing=False,
+    )
+    assert sorted(file.name for file in (tmp_path / "out").iterdir()) == names
+    for name in names:
+        output = parse(tmp_path / "out" / name)
+        assert output.access.size == parse(sources / name).access.size
+
+    # without output_dir the target would be the source file itself
+    with pytest.raises(ValueError):
+        Workflow(parse(sources / names[0]), settings)
+    assert (sources / names[0]).read_bytes() == (
+        cnv_path / names[0]
+    ).read_bytes()
+
+    # '.' is the working directory
+    monkeypatch.chdir(tmp_path)
+    Workflow(parse(sources / names[0]), {**settings, "output_dir": "."})
+    assert (tmp_path / names[0]).exists()
+
+
 def test_gsw_xarray_workflow_processing(ds):
     if not (
         "pressure" in ds.data_vars
