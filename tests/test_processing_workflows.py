@@ -62,6 +62,16 @@ def test_workflow_cnv_output(tmp_path, monkeypatch):
         output = parse(tmp_path / "out" / name)
         assert output.access.size == parse(sources / name).access.size
 
+    # one output_name can't hold several casts
+    with pytest.raises(ValueError, match="output_name"):
+        process(
+            sources,
+            other_settings={**settings, "output_dir": tmp_path / "named"},
+            output_name="cast",
+            use_multiprocessing=False,
+        )
+    assert not (tmp_path / "named").exists()
+
     # without output_dir the target would be the source file itself
     with pytest.raises(ValueError):
         Workflow(parse(sources / names[0]), settings)

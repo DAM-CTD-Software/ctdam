@@ -107,6 +107,12 @@ def process(
         proc_settings["modules"] = modules
     if not target_data:
         raise TypeError("Could not determine processing target.")
+    # one output name would write all casts into the same file
+    if len(target_data) > 1 and proc_settings.get("output_name"):
+        raise ValueError(
+            "output_name only works for a single cast, leave it empty to "
+            "name the output files after their source files"
+        )
     # a single cast raises its error, a batch logs it and skips that cast
     if len(target_data) == 1:
         return [Workflow(target_data[0], proc_settings).output]
