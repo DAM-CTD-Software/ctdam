@@ -33,8 +33,8 @@ from ctdam.proc.modules import (
     LoopRemoval,
     WFilter,
 )
-from ctdam.proc.modules.geomar_wildedit import wildedit_geomar
 from ctdam.proc.modules.seabird_functions import CellTM
+from ctdam.proc.utils import is_directly_measured_value
 
 logger = logging.getLogger(__name__)
 
@@ -58,16 +58,37 @@ def test_alignctd_matches_seabird():
     assert np.isnan(aligned.oxygen[-last_3_seconds:]).all()
 
 
-def test_wildedit_geomar_logic(ds):
-    salinity = ds.salinity.sel(sensor="primary")
-    new_data, _ = wildedit_geomar(
-        data=salinity,
-        flag=ds.flag,
-        std1=3.0,
-        std2=10,
-        window_size=50,
-    )
-    assert_different_np_array(salinity, new_data, ds)
+@pytest.mark.parametrize(
+    "file", ["EMB356_11-1.cnv", "EMB295_14-1.cnv", "SO308-2_007_3.cnv"]
+)
+def test_wildedit_geomar(file):
+    ds = parse(cnv_path / file)
+    # a spike far outside the profile in fluorescence, whose values come in
+    # coarse steps
+    fluorescence = ds.fluorescence.values
+    top, bottom = np.nanmax(fluorescence), np.nanmin(fluorescence)
+    fluorescence[1000] = top + (top - bottom)
+
+    new_ds = ds.proc.module("wildedit_geomar")
+
+    assert np.isnan(new_ds.fluorescence.values[1000])
+    for name in ds.data_vars:
+        if not is_directly_measured_value(name):
+            continue
+        old, new = ds[name].values, new_ds[name].values
+        # outliers are rare, a single value step is no outlier
+        assert (np.isnan(new) & ~np.isnan(old)).mean() < 0.02, name
+        # all other values stay unchanged
+        kept = ~np.isnan(new)
+        np.testing.assert_array_equal(new[kept], old[kept])
+
+    # a single value slightly off the step grid changes nothing
+    shifted = ds.copy(deep=True)
+    shifted.fluorescence.values[2000] += 1e-4
+    shifted_ds = shifted.proc.module("wildedit_geomar")
+    flagged = int(np.isnan(new_ds.fluorescence).sum())
+    flagged_shifted = int(np.isnan(shifted_ds.fluorescence).sum())
+    assert abs(flagged_shifted - flagged) <= 1
 
 
 def test_air_pressure_correction(ds):
