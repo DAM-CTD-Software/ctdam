@@ -11,7 +11,7 @@ def is_directly_measured_value(parameter: str) -> bool:
         "conductivity",
         "temperature",
         "oxygen",
-        "par/irradiance",
+        "par_biosphericallicorchelsea",
         "spar",
         "fluorescence",
         "turbidity",
