@@ -129,20 +129,27 @@ def test_wildedit_geomar_dual_sensors_only(ds):
 
 
 def test_air_pressure_correction(ds):
-    old_data = ds.pressure.copy(deep=True)
+    # the file was recorded at 1000.8 hPa
+    custom_metadata = ds.attrs["custom_metadata"]
+    assert "Air_Pressure = 1000.8 hPa" in custom_metadata
+    # the conversion to sea pressure already assumes 1013.53 hPa of air
+    ds.attrs["custom_metadata"] = custom_metadata.replace("1000.8", "1013.53")
     new_ds = AirPressureCorrection()(ds=ds)
-    pressure_diff = new_ds.meta.provenance["airpressure"][
-        "pressure_diff"
-    ].split()[0]
-    assert float(old_data[0]) + float(pressure_diff) == float(
-        new_ds.pressure[0]
-    )
+    np.testing.assert_allclose(new_ds.pressure, ds.pressure)
+    # 10 hPa more air pressure means 0.1 dbar less sea pressure
+    ds.attrs["custom_metadata"] = custom_metadata.replace("1000.8", "1023.53")
+    new_ds = AirPressureCorrection()(ds=ds)
+    np.testing.assert_allclose(new_ds.pressure, ds.pressure - 0.1)
 
 
 def test_airpressure_with_bugged_metadata(ds):
-    ds.meta.custom["Air_Pressure"] = "definitely_not_a_number"
+    # ds.meta.custom is rebuilt from the attrs on each access, so change those
+    ds.attrs["custom_metadata"] = ds.attrs["custom_metadata"].replace(
+        "1000.8 hPa", "definitely_not_a_number"
+    )
     new_ds = AirPressureCorrection()(ds=ds)
-    assert isinstance(new_ds, xr.Dataset)
+    # an unreadable air pressure leaves the pressure alone
+    np.testing.assert_array_equal(new_ds.pressure, ds.pressure)
 
 
 def test_binned_data_error():

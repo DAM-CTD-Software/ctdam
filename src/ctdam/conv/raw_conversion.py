@@ -11,6 +11,10 @@ from ctdam.conv.unit_conversion import (
     oxygen_mlperl_to_umolperkg,
 )
 
+# Air pressure in dbar (14.7 psi, 1013.53 hPa) that the conversion subtracts
+# from the absolute pressure to get sea pressure, as Sea-Bird does.
+ATMOSPHERIC_PRESSURE = 10.1353
+
 
 def calculate_oxsol(temp, salinity):
     """
@@ -75,9 +79,8 @@ def pressure(
     pressure_absolute = float(pcal.Slope) * pressure_absolute + float(
         pcal.Offset
     )
-    atmospheric_pressure = 10.1353
 
-    return pressure_absolute - atmospheric_pressure
+    return pressure_absolute - ATMOSPHERIC_PRESSURE
 
 
 def temperature(data: np.ndarray, cfgp: pd.Series):
