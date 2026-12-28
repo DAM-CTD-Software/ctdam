@@ -40,7 +40,7 @@ class WildeditGEOMAR(Module):
         arguments: dict = {},
         default_values: dict = {
             "std1": 3.0,
-            "std2": 10.0,
+            "std2": 5.0,
             "window_size": 50,
             "minstd": 0,
             "flag_points": True,
@@ -103,7 +103,7 @@ def wildedit_geomar(
     data: np.ndarray,
     flag: np.ndarray = np.ndarray(shape=(0, 0)),
     std1: float = 3.0,
-    std2: float = 10.0,
+    std2: float = 5.0,
     window_size: int = 50,
     minstd: float = 0,
     **kwargs,
@@ -126,8 +126,15 @@ def wildedit_geomar(
         The standard deviation cutoff for the first flagging loop.
          (Default value = 3.0)
     std2: float
-        The standard deviation cutoff for the all the following loops.
-         (Default value = 10.0)
+        The standard deviation cutoff for all following loops, in which the
+        values flagged so far have left the statistics. These loops find the
+        edges of errors over several scans (e.g. a bubble in the conductivity
+        cell) and spikes hidden by a larger one nearby. Values of unflagged
+        scans are part of their own window, so they are at most sqrt(n - 1)
+        population standard deviations from the mean, n being the number of
+        good scans in the window (7 for 50 scans): std2 has to stay below that
+        to flag them.
+         (Default value = 5.0)
     window_size: int
         The size of the sliding window.
          (Default value = 50)

@@ -75,6 +75,13 @@ def test_wildedit_geomar(file):
     par[1500] = 2 * np.nanmax(par)
     # a sensor stuck at one value has no outliers
     ds.turbidity.values[:] = 7.3
+    # a bubble in the conductivity cell: a dip over several scans, whose
+    # shallow edge stands out only once the deep scans left the statistics
+    bubble = np.arange(3) + ds.sizes["scan"] // 2
+    conductivity = ds.conductivity.values
+    conductivity[bubble, 0] = conductivity[bubble[0] - 1, 0] * (
+        1 + np.array([-0.012, -0.014, -0.004])
+    )
     # the same with a single value slightly off the step grid
     shifted = ds.copy(deep=True)
     shifted.fluorescence.values[2000] += 1e-4
@@ -85,6 +92,7 @@ def test_wildedit_geomar(file):
 
         assert np.isnan(new_ds.fluorescence.values[1000])
         assert not np.isnan(new_ds.par_biosphericallicorchelsea.values[1500])
+        assert np.isnan(new_ds.conductivity.values[bubble, 0]).all()
         for name in ds.data_vars:
             if not is_directly_measured_value(name):
                 continue
