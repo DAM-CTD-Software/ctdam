@@ -157,6 +157,10 @@ def wildedit_geomar(
     changes = changes[changes > 0]
     if changes.size > 0:
         minstd = max(minstd, np.percentile(changes, 10))
+    else:
+        # A signal that never changes has no outliers. Without this, rounding
+        # in the running statistics flags most of its values.
+        return data.copy(), np.zeros_like(data, dtype=bool)
 
     # Missing values and scans flagged by an earlier parameter don't enter
     # the statistics.
