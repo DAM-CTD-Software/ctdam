@@ -1,7 +1,7 @@
 import numpy as np
 from munch import munchify
 
-from ctdam.conv.raw_conversion import pressure
+from ctdam.conv.raw_conversion import ATMOSPHERIC_PRESSURE, pressure
 
 PRESSURE_RATINGS_PSIA = (2000, 3000, 6000, 10000, 15000)
 
@@ -26,7 +26,7 @@ def guess_pressure_rating(calibration, sensor_temperature_c=5):
         np.array([sensor_temp]),
     )[0]
     # Restore absolute pressure before comparing with psia ratings.
-    estimated_pressure_psia = (pressure_dbar + 10.1353) / 0.689476
+    estimated_pressure_psia = (pressure_dbar + ATMOSPHERIC_PRESSURE) / 0.689476
 
     # default is the sensor with the highest pressure rating
     predicted_pressure_rating_psia = 15000

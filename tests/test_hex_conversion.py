@@ -32,6 +32,15 @@ class TestHexConversion:
         except FileNotFoundError:
             pytest.skip(f"No comparison file for {file_name}")
         comparison_file_length = comp_ds.access.size
+        # pressure within its noise: a wrong reference air pressure would
+        # shift it by about 0.1 dbar
+        assert_allclose(
+            ds.pressure.data[:comparison_file_length],
+            comp_ds.pressure.data,
+            rtol=0,
+            atol=0.05,
+            err_msg=f"{file_name}: mismatch for parameter pressure",
+        )
         for parameter in ds.data_vars:
             if "qc" in parameter:
                 continue
