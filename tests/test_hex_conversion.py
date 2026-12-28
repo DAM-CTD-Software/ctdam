@@ -10,6 +10,7 @@ from ctdam.parser.read_ctd_data import (
     parse,
     read_cnv,
     read_hex,
+    umolperkg_from_mlperl,
     user_polynomial_mapping,
 )
 from ctdam.parser.xmlfiles import XMLCONFile
@@ -127,10 +128,26 @@ def test_sbe37_parsing():
 
 
 def test_tob_parsing():
-    ds = parse(base_path / "other" / "IB051044.TOB")
+    path = base_path / "other" / "IB051044.TOB"
+    ds = parse(path)
     # time is a coordinate along scan, not a dimension of its own
     assert ds["time"].dims == ("scan",)
     assert ds.proc.module("binavg").access.binned
+    # oxygen comes in ml/l (DO_ml, 8th column of the lines starting with the
+    # scan number) and is converted to umol/kg: 44.66 umol per ml, and a
+    # litre of water weighs 0.999 to 1.03 kg
+    lines = path.read_text(errors="ignore").splitlines()
+    data_lines = [line for line in lines if line[:11].strip().isdigit()]
+    oxygen_mlperl = np.array([float(line.split()[7]) for line in data_lines])
+    ratio = ds.oxygen.values / oxygen_mlperl
+    assert ((ratio > 44.66 / 1.03) & (ratio < 44.66 / 0.999)).all()
+    # brackish water weighs more than fresh water
+    assert (ratio[ds.salinity.values > 10] < 44.66 / 1.005).all()
+    # files without a position convert too, the position hardly matters
+    ds.attrs["position"] = (None, None)
+    np.testing.assert_allclose(
+        umolperkg_from_mlperl(ds, oxygen_mlperl), ds.oxygen, atol=0.1
+    )
 
 
 def test_srd_parsing():

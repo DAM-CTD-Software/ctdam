@@ -197,6 +197,21 @@ def parse_oxygen_data(
     return umolperkg_oxygen
 
 
+def umolperkg_from_mlperl(ds: xr.Dataset, oxygen: np.ndarray) -> np.ndarray:
+    """Convert oxygen in ml/l to umol/kg with the cast's potential density."""
+    latitude, longitude = ds.attrs["position"]
+    # A missing position is taken as 0. It only shifts absolute salinity,
+    # which changes oxygen by a few hundredths of a umol/kg.
+    potential_density = get_potential_density(
+        practical_salinity=ds["salinity"].values,
+        temperature=ds["temperature"].values,
+        pressure=ds["pressure"].values,
+        longitude=longitude or 0,
+        latitude=latitude or 0,
+    )
+    return oxygen_mlperl_to_umolperkg(oxygen, potential_density)
+
+
 def read_cnv(
     path_to_cnv_file: Path | str,
     only_header: bool = False,
@@ -701,6 +716,12 @@ def sst2xarray(input_path: Path | str, delimiter: str = " ") -> xr.Dataset:
     )
 
     _add_parameters(output_data, sst_ids, mapping, ds, logger)
+    # oxygen comes in ml/l, ctdam uses umol/kg for every file type; it is
+    # added again so that the quality flags are set on umol/kg
+    if "oxygen" in ds:
+        oxygen = umolperkg_from_mlperl(ds, ds["oxygen"].values)
+        ds = ds.drop_vars(["oxygen", "oxygen_qc"])
+        ds.add.parameter("oxygen", oxygen)
     _add_metadata(ds, input_path, date_format)
     return ds
 
