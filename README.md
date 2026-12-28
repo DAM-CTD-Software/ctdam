@@ -147,7 +147,7 @@ processing_config = {
     "output_dir": ".",
     "modules": {
         "airpressure": {},
-        "wildedit_geomar": {"std2": 7},
+        "wildedit_geomar": {"std2": 4},
         "wfilter": {},
         "celltm": {},
         "alignctd": {"Oxygen": 3},
