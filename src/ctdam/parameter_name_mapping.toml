@@ -170,7 +170,7 @@ metainfo = "WET Labs ECO-AFL/FL"
 unit = "mg/m^3"
 [fluorescence.cf]
 name = "mass_concentration_of_chlorophyll_a_in_sea_water"
-unit = "kg/m^3"
+unit = "mg m-3"
 
 [turbidity]
 [turbidity.seabird]
@@ -203,7 +203,7 @@ metainfo = "WET Labs CDOM"
 unit = "mg/m^3"
 [fluorowetlabcdom.cf]
 name = "concentration_of_colored_dissolved_organic_matter_in_sea_water"
-unit = "1"
+unit = "mg m-3"
 
 [spar]
 [spar.seabird]
@@ -241,7 +241,7 @@ name = "Density, sigma-0"
 unit = "kg/m^3"
 metainfo = "TEOS-10"
 [sigma_theta.seabird.secondary]
-shortname = "gsw_sigmaA0"
+shortname = "gsw_sigma0A1"
 longinfo = "density, TEOS-10, 2 [sigma-0, kg/m^3]"
 name = "Density 2, sigma-0"
 unit = "kg/m^3"
@@ -265,7 +265,7 @@ unit = "ITS-90, deg C"
 metainfo = "TEOS-10"
 [conservative_temperature.cf]
 name = "sea_water_conservative_temperature"
-unit = "K"
+unit = "degree_C"
 
 [absolute_salinity]
 [absolute_salinity.seabird.primary]
