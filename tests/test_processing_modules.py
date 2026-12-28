@@ -72,6 +72,8 @@ def test_wildedit_geomar(file):
     # light sensors are left alone, even with a spike in PAR
     par = ds.par_biosphericallicorchelsea.values
     par[1500] = 2 * np.nanmax(par)
+    # a sensor stuck at one value has no outliers
+    ds.turbidity.values[:] = 7.3
     # the same with a single value slightly off the step grid
     shifted = ds.copy(deep=True)
     shifted.fluorescence.values[2000] += 1e-4
