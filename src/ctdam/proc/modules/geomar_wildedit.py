@@ -69,6 +69,10 @@ class WildeditGEOMAR(Module):
         all_wildedit_flags = np.zeros_like(self.ds["flag"].data, dtype=bool)
         for name, da in self.ds.data_vars.items():
             if is_directly_measured_value(name):
+                # light sensors are left out: their fast changes are real
+                # light (flecks, clouds, ship shadow), not sensor errors
+                if name in ("par_biosphericallicorchelsea", "spar"):
+                    continue
                 if "sensor" in da.dims:
                     for i in [0, 1]:
                         new_data, new_flag = wildedit_geomar(
