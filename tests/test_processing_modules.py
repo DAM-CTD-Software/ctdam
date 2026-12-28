@@ -32,6 +32,7 @@ from ctdam.proc.modules import (
     CastBorders,
     LoopRemoval,
     WFilter,
+    WildeditGEOMAR,
 )
 from ctdam.proc.modules.seabird_functions import CellTM
 from ctdam.proc.utils import is_directly_measured_value
@@ -142,6 +143,8 @@ def test_binned_data_error():
         AlignCTD()(ds=ds)
     with pytest.raises(BinnedDataError):
         CellTM()(ds=ds)
+    with pytest.raises(BinnedDataError):
+        WildeditGEOMAR()(ds=ds)
 
 
 def test_bin_avg(ds, create_files, tmp_path):

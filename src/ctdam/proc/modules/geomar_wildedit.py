@@ -58,6 +58,7 @@ class WildeditGEOMAR(Module):
         A numpy array, representing full cnv data with outliers removed.
 
         """
+        self.check_whether_working_on_binned_data()
         for key, value in self.arguments.items():
             try:
                 self.arguments[key] = float(value)
