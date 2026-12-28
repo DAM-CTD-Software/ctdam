@@ -69,6 +69,9 @@ def test_wildedit_geomar(file):
     top, bottom = np.nanmax(fluorescence), np.nanmin(fluorescence)
     fluorescence[950:1000] = np.nan
     fluorescence[1000] = top + (top - bottom)
+    # light sensors are left alone, even with a spike in PAR
+    par = ds.par_biosphericallicorchelsea.values
+    par[1500] = 2 * np.nanmax(par)
     # the same with a single value slightly off the step grid
     shifted = ds.copy(deep=True)
     shifted.fluorescence.values[2000] += 1e-4
@@ -78,6 +81,7 @@ def test_wildedit_geomar(file):
         new_ds = ds.proc.module("wildedit_geomar", settings)
 
         assert np.isnan(new_ds.fluorescence.values[1000])
+        assert not np.isnan(new_ds.par_biosphericallicorchelsea.values[1500])
         for name in ds.data_vars:
             if not is_directly_measured_value(name):
                 continue
