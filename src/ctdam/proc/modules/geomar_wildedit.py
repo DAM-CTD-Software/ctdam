@@ -164,11 +164,16 @@ def wildedit_geomar(
         data: np.ndarray, good: np.ndarray, window_size: int
     ) -> Tuple[np.ndarray, np.ndarray]:
         """Running mean and standard deviation over the good scans only."""
-        window = np.ones(window_size)
+
+        def window_sum(x: np.ndarray) -> np.ndarray:
+            """Sum over the window around each scan, cut at the cast ends."""
+            full = np.convolve(x, np.ones(window_size))
+            return full[(window_size - 1) // 2 :][: len(x)]
+
         values = np.where(good, data, 0.0)
-        count = np.convolve(good, window, mode="same")
-        total = np.convolve(values, window, mode="same")
-        total_sq = np.convolve(values**2, window, mode="same")
+        count = window_sum(good.astype(float))
+        total = window_sum(values)
+        total_sq = window_sum(values**2)
         # windows without good scans give NaN, which flags nothing
         with np.errstate(invalid="ignore", divide="ignore"):
             mean = total / count
