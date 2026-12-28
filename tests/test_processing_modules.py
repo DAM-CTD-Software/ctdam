@@ -97,6 +97,9 @@ def test_wildedit_geomar(file):
         flagged_shifted = int(np.isnan(shifted_ds.fluorescence).sum())
         assert abs(flagged_shifted - flagged) <= 1
 
+    # casts shorter than the window work too
+    ds.isel(scan=slice(0, 40)).proc.module("wildedit_geomar")
+
 
 def test_wildedit_geomar_dual_sensors_only(ds):
     # a cast with only dual-sensor parameters after pressure
