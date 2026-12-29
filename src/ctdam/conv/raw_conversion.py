@@ -6,10 +6,7 @@ import pandas as pd
 from scipy import stats
 
 from ctdam.conv.calculations import savgol
-from ctdam.conv.unit_conversion import (
-    get_potential_density,
-    oxygen_mlperl_to_umolperkg,
-)
+from ctdam.conv.unit_conversion import oxygen_to_umolperkg
 
 # Air pressure in dbar (14.7 psi, 1013.53 hPa) that the conversion subtracts
 # from the absolute pressure to get sea pressure, as Sea-Bird does.
@@ -313,15 +310,15 @@ def oxygen(
         sample_interval=sample_interval,
     )
 
-    potential_density = get_potential_density(
+    # the position isn't known here and hardly matters for the conversion
+    return oxygen_to_umolperkg(
+        oxygen_ml_per_l,
+        "ml/l",
         practical_salinity=salinity,
         temperature=temperature,
         pressure=pressure,
-        longitude=0.0,
-        latitude=0.0,
+        position=(0, 0),
     )
-
-    return oxygen_mlperl_to_umolperkg(oxygen_ml_per_l, potential_density)
 
 
 def par_biosphericallicorchelsea(

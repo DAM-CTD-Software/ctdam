@@ -13,11 +13,7 @@ import xarray as xr
 from ctdam import PARAMETER_MAPPING, SBS_NAME_MAPPING
 from ctdam.conv import raw_conversion
 from ctdam.conv.calculations import descent_rate
-from ctdam.conv.unit_conversion import (
-    get_potential_density,
-    oxygen_mlperl_to_umolperkg,
-    oxygen_umolperl_to_umolperkg,
-)
+from ctdam.conv.unit_conversion import oxygen_to_umolperkg
 from ctdam.parser.seabird_data_files import CnvFile, HexFile, SeabirdDataFile
 from ctdam.qc.flow_meter import apply_flow_meter_interval_check
 from ctdam.utils import coordinates_to_float
@@ -171,45 +167,24 @@ def parse_oxygen_data(
     else:
         practical_salinity = "sal11"
         temperature = "t190C"
-    pressure = "prDM"
+    if name in ["sbeox0Mm/L", "sbeox1Mm/L"]:
+        unit = "umol/l"
+    elif name in ["sbeox0ML/L", "sbeox1ML/L"]:
+        unit = "ml/l"
+    else:
+        return np.ndarray([])
 
     try:
-        potential_density = get_potential_density(
+        return oxygen_to_umolperkg(
+            data,
+            unit,
             practical_salinity=cnv.data[practical_salinity],
             temperature=cnv.data[temperature],
-            pressure=cnv.data[pressure],
-            longitude=cnv.start_position[1],
-            latitude=cnv.start_position[0],
+            pressure=cnv.data["prDM"],
+            position=cnv.start_position,
         )
     except KeyError:
         return np.ndarray([])
-
-    if name in ["sbeox0Mm/L", "sbeox1Mm/L"]:
-        umolperkg_oxygen = oxygen_umolperl_to_umolperkg(
-            data, potential_density
-        )
-    elif name in ["sbeox0ML/L", "sbeox1ML/L"]:
-        umolperkg_oxygen = oxygen_mlperl_to_umolperkg(data, potential_density)
-
-    else:
-        umolperkg_oxygen = np.ndarray([])
-
-    return umolperkg_oxygen
-
-
-def umolperkg_from_mlperl(ds: xr.Dataset, oxygen: np.ndarray) -> np.ndarray:
-    """Convert oxygen in ml/l to umol/kg with the cast's potential density."""
-    latitude, longitude = ds.attrs["position"]
-    # A missing position is taken as 0. It only shifts absolute salinity,
-    # which changes oxygen by a few hundredths of a umol/kg.
-    potential_density = get_potential_density(
-        practical_salinity=ds["salinity"].values,
-        temperature=ds["temperature"].values,
-        pressure=ds["pressure"].values,
-        longitude=longitude or 0,
-        latitude=latitude or 0,
-    )
-    return oxygen_mlperl_to_umolperkg(oxygen, potential_density)
 
 
 def read_cnv(
@@ -496,16 +471,14 @@ def read_hex(path_to_hex_file: Path | str) -> xr.Dataset:
                     continue
 
                 if name == "oxygen":  # pyro oxygen sensor in this case
-                    potential_density = get_potential_density(
+                    # Convert the polynomial's µmol/L output to µmol/kg.
+                    converted_data = oxygen_to_umolperkg(
+                        converted_data,
+                        "umol/l",
                         practical_salinity=converted["Salinity1"],
                         temperature=converted["TemperatureSensor1"],
                         pressure=converted["PressureSensor"],
-                        longitude=hex_file.start_position[1],
-                        latitude=hex_file.start_position[0],
-                    )
-                    # Convert the polynomial's µmol/L output to µmol/kg.
-                    converted_data = oxygen_umolperl_to_umolperkg(
-                        converted_data, potential_density
+                        position=hex_file.start_position,
                     )
                     oxygen_models.append("PyroScience")
 
@@ -719,7 +692,14 @@ def sst2xarray(input_path: Path | str, delimiter: str = " ") -> xr.Dataset:
     # oxygen comes in ml/l, ctdam uses umol/kg for every file type; it is
     # added again so that the quality flags are set on umol/kg
     if "oxygen" in ds:
-        oxygen = umolperkg_from_mlperl(ds, ds["oxygen"].values)
+        oxygen = oxygen_to_umolperkg(
+            ds["oxygen"].values,
+            "ml/l",
+            practical_salinity=ds["salinity"].values,
+            temperature=ds["temperature"].values,
+            pressure=ds["pressure"].values,
+            position=ds.attrs["position"],
+        )
         ds = ds.drop_vars(["oxygen", "oxygen_qc"])
         ds.add.parameter("oxygen", oxygen)
     _add_metadata(ds, input_path, date_format)
@@ -1066,6 +1046,16 @@ def read_srd(path_to_file: Path | str) -> xr.Dataset:
         "sensor_metadata": json.dumps(sensor_meta, indent=4),
         "time_decoding": "estimated from FD counter (128 units/s)",
     }
+    # oxygen is calculated in ml/l, ctdam uses umol/kg for every file type
+    ds["oxygen"].values = oxygen_to_umolperkg(
+        ds["oxygen"].values,
+        "ml/l",
+        practical_salinity=ds["salinity"].values,
+        temperature=ds["temperature"].values,
+        pressure=ds["pressure"].values,
+        position=position,
+    )
+    ds["oxygen"].attrs["units"] = "umol/kg"
 
     return ds
 

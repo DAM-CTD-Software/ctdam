@@ -6,7 +6,10 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from ctdam.conv.unit_conversion import oxygen_umolperkg_to_umolperl
+from ctdam.conv.unit_conversion import (
+    oxygen_umolperkg_to_umolperl,
+    oxygen_umolperl_to_mlperl,
+)
 from ctdam.entry.casts import Casts
 from ctdam.entry.report.mapper import dship_event_mapper
 from ctdam.entry.report.texts import ProcessingReport
@@ -188,7 +191,10 @@ class Hex2pyData(Casts):
             o_umol_l = oxygen_umolperkg_to_umolperl(cast.oxygen, sigma_theta)
             # without the attrs of oxygen (units, uncertainty in umol/kg)
             cast["ox_umol_l"] = (o_umol_l.dims, o_umol_l.data)
-            cast["ox_ml_l"] = (o_umol_l.dims, o_umol_l.data / 44.66)
+            cast["ox_ml_l"] = (
+                o_umol_l.dims,
+                oxygen_umolperl_to_mlperl(o_umol_l.data),
+            )
 
     def read_sensor_info_and_create_report(self, *args, **kwargs):
         if len(self.sensor_info) > 1:
