@@ -1,0 +1,103 @@
+# The ctdam look: colours, fonts and sizes for everything ctdam draws or
+# writes (matplotlib and bokeh plots, typst reports, docs figures).
+#
+# Every colour has a light and a dark variant. Light is for print, reports
+# and light-mode docs, dark for dark-mode docs.
+#
+# The data colours were checked with a colour-vision-deficiency validator
+# (simulated protanopia and deuteranopia):
+# - temperature, salinity, oxygen and fluorescence stay distinguishable
+#   together, in both modes.
+# - Plots with more parameters, and the quality flags, still need a legend
+#   or labels (and markers for flags), as some pairs get too close.
+# - Oxygen and PAR are faint on white: always label them.
+
+[font]
+# DejaVu comes with matplotlib, so there is nothing extra to install.
+# typst finds it via matplotlib's font folder (see docs/figures/build.py).
+sans = "DejaVu Sans"
+mono = "DejaVu Sans Mono"
+
+[size]
+# font sizes in pt
+body = 10  # report text
+label = 9  # axis labels, legends, diagram labels
+small = 8  # tick labels, captions
+title = 11 # figure titles
+
+[line]
+# line widths in pt
+data = 1.0 # data lines
+thin = 0.6 # axes, grid, box outlines
+
+[light]
+background = "#ffffff"
+text = "#0e232e"           # dark navy of the logo
+text_secondary = "#5b6670" # axis labels, captions
+grid = "#e7e7e7"
+axis = "#c2c2c2"
+brand = "#005c94"          # blue of the logo
+fill = "#e4f0fb"           # light brand tint, e.g. for diagram boxes
+accent = "#f9f913"         # yellow of the logo: fills only, never for text or lines
+
+[light.parameter]
+# Derived parameters use the colour of their base parameter, e.g.
+# conservative_temperature that of temperature.
+temperature = "#ec4647"
+salinity = "#257de0"
+conductivity = "#0f4a96"   # darker step of salinity, salinity is derived from it
+oxygen = "#00b894"
+fluorescence = "#008a17"
+turbidity = "#824103"
+par = "#f2a600"
+density = "#0e232e"        # same as text
+other = "#5b6670"          # pressure, depth and everything not listed
+
+[light.flag]
+# SeaDataNet quality flags of the <parameter>_qc variables.
+# In quality control views, draw the data in grey and only the flags in colour.
+"0" = "#8c8c8c"            # no quality control
+"1" = "#006c10"            # good value
+"2" = "#0aac23"            # probably good value, ctdam's flag for passed tests
+"3" = "#fbb315"            # probably bad value
+"4" = "#c91f3a"            # bad value
+"5" = "#257de0"            # changed value
+"6" = "#6a4ce2"            # value below detection
+"7" = "#824103"            # value in excess
+"8" = "#00b894"            # interpolated value
+"9" = "#c2c2c2"            # missing value
+removed = "#bf2a82"        # scans removed via the Sea-Bird style 'flag' variable
+
+[dark]
+background = "#191919"
+text = "#eef2f5"
+text_secondary = "#9aa5ae"
+grid = "#303030"
+axis = "#474747"
+brand = "#3d9be0"
+fill = "#172b3b"
+accent = "#f9f913"
+
+[dark.parameter]
+temperature = "#dd5558"
+salinity = "#338ced"
+conductivity = "#84b9f3"   # lighter step of salinity
+oxygen = "#23b493"
+fluorescence = "#058d1d"
+turbidity = "#fdd7ac"      # pale sand: the only one that stays apart from the rest
+par = "#d28e05"
+density = "#eef2f5"
+other = "#9aa5ae"
+
+[dark.flag]
+"0" = "#7a7a7a"
+"1" = "#7bd77f"
+"2" = "#0aac23"
+"3" = "#fbb315"
+"4" = "#b1464c"
+"5" = "#338ced"
+"6" = "#9887ef"
+"7" = "#fdd7ac"
+"8" = "#23b493"
+"9" = "#474747"
+removed = "#e662a8"
