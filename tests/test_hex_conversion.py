@@ -6,11 +6,11 @@ import xarray as xr
 from conftest import base_path, cnv_path, hex_path
 from numpy.testing import assert_allclose
 
+from ctdam.conv.unit_conversion import oxygen_to_umolperkg
 from ctdam.parser.read_ctd_data import (
     parse,
     read_cnv,
     read_hex,
-    umolperkg_from_mlperl,
     user_polynomial_mapping,
 )
 from ctdam.parser.xmlfiles import XMLCONFile
@@ -144,10 +144,15 @@ def test_tob_parsing():
     # brackish water weighs more than fresh water
     assert (ratio[ds.salinity.values > 10] < 44.66 / 1.005).all()
     # files without a position convert too, the position hardly matters
-    ds.attrs["position"] = (None, None)
-    np.testing.assert_allclose(
-        umolperkg_from_mlperl(ds, oxygen_mlperl), ds.oxygen, atol=0.1
+    without_position = oxygen_to_umolperkg(
+        oxygen_mlperl,
+        "ml/l",
+        practical_salinity=ds.salinity.values,
+        temperature=ds.temperature.values,
+        pressure=ds.pressure.values,
+        position=(None, None),
     )
+    np.testing.assert_allclose(without_position, ds.oxygen, atol=0.1)
 
 
 def test_srd_parsing():
@@ -165,6 +170,10 @@ def test_srd_parsing():
         assert var in ds
         assert ds[var].dims == ("scan",)
         assert np.isfinite(ds[var].values).all()
+    # oxygen in umol/kg like every other file type: the oxygenated water
+    # near the surface holds more than 200 umol/kg, in ml/l it would be < 10
+    assert ds.oxygen.attrs["units"] == "umol/kg"
+    assert 200 < ds.oxygen.values.max() < 500
 
     assert ds["time"].dims == ("scan",)
     assert np.isfinite(ds["time"].values).all()
