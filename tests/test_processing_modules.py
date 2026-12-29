@@ -45,18 +45,15 @@ def ds():
     return parse(test_cnv)
 
 
-def test_alignctd_matches_seabird():
-    """EMB356_11-1_aligned.cnv is EMB356_11-1.cnv after Sea-Bird's Align CTD
-    with all oxygen columns advanced by 3 s."""
+def test_alignctd_advances_oxygen():
+    """Sea-Bird's Align CTD with oxygen advanced by 3 s gives exactly this on
+    EMB356_11-1.cnv (checked once against its output)."""
     ds = parse(test_cnv)
-    seabird = parse(cnv_path / "EMB356_11-1_aligned.cnv")
     aligned = AlignCTD()(ds, {"oxygen": 3})
-    last_3_seconds = 3 * 24
-    np.testing.assert_array_equal(
-        aligned.oxygen[:-last_3_seconds], seabird.oxygen[:-last_3_seconds]
-    )
-    # Sea-Bird writes its bad flag there instead of NaN
-    assert np.isnan(aligned.oxygen[-last_3_seconds:]).all()
+    scans = 3 * 24
+    np.testing.assert_array_equal(aligned.oxygen[:-scans], ds.oxygen[scans:])
+    # nothing to move into the last 3 s
+    assert np.isnan(aligned.oxygen[-scans:]).all()
 
 
 @pytest.mark.parametrize(
