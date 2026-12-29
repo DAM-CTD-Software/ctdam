@@ -2,6 +2,76 @@
 
 <!-- version list -->
 
+## v3.0.1 (2026-12-29)
+
+### Bug Fixes
+
+- Consistent handling of sigma-theta throughout the package
+  ([`21e2cba`](https://github.com/DAM-CTD-Software/ctdam/commit/21e2cbae9cab4b9b61da9e11e3a8c4bca5010f59))
+
+- Use UTC throughout the package
+  ([`e78bf4c`](https://github.com/DAM-CTD-Software/ctdam/commit/e78bf4c35ba83ca87504463455e89a3bcd78df3b))
+
+- **parser**: Consistently set Sea-Birds bad flag on export
+  ([`8af3b01`](https://github.com/DAM-CTD-Software/ctdam/commit/8af3b0151b98e058d12075ee54f79c7dcad597ee))
+
+- **parser**: Do not overwrite the source cnv file
+  ([`94c2475`](https://github.com/DAM-CTD-Software/ctdam/commit/94c247518d60f44ef9dce69aea48b14f26bea7a6))
+
+- **parser**: Parameter mapping corrections
+  ([`f84f5af`](https://github.com/DAM-CTD-Software/ctdam/commit/f84f5afa094b2d0dd6a9178f46cd955847d26bc4))
+
+- **parser**: Use umol/kg in TOB oxygen conversion
+  ([`f469df7`](https://github.com/DAM-CTD-Software/ctdam/commit/f469df742053a7730434a64c4345eb718feeb085))
+
+- **proc**: Alignctd shifted in the wrong direction
+  ([`e5eca7e`](https://github.com/DAM-CTD-Software/ctdam/commit/e5eca7e4404da5319d7d80f80c64978510ce42d4))
+
+- **proc**: Correct PAR name
+  ([`1f82d2f`](https://github.com/DAM-CTD-Software/ctdam/commit/1f82d2fa4b1b04d13e4e2bcc418f0b0a05d0f447))
+
+- **proc**: Do not run wildedit on light sensors
+  ([`d336dc2`](https://github.com/DAM-CTD-Software/ctdam/commit/d336dc242ba2d18cf6992db07be7deda9ec96909))
+
+- **proc**: Lower wildedit std2 default to have an effect
+  ([`68257d6`](https://github.com/DAM-CTD-Software/ctdam/commit/68257d638e9b15f9aef6ad28b5cde162e54caca1))
+
+- **proc**: Only use good data points in wildedit statistics calculation
+  ([`f6f0bc5`](https://github.com/DAM-CTD-Software/ctdam/commit/f6f0bc509b6cbf6d80cb1c270c8a2613713dd54e))
+
+- **proc**: Raise an error when one new name given during batch processing
+  ([`90beadc`](https://github.com/DAM-CTD-Software/ctdam/commit/90beadc6048b6290ffd21a70b4cc6e962d9760e7))
+
+- **proc**: Rerunning gsw modules updates variables with the same standard name
+  ([`2fb865d`](https://github.com/DAM-CTD-Software/ctdam/commit/2fb865d107224d9ad795389dcd93b0f0326fbf6f))
+
+- **proc**: Use conversion reference pressure in air pressure correction
+  ([`f4abdd7`](https://github.com/DAM-CTD-Software/ctdam/commit/f4abdd79101fe64be0ea3192447cf70eca69b885))
+
+- **proc**: Wildedit does not operate on binned data
+  ([`bd015f7`](https://github.com/DAM-CTD-Software/ctdam/commit/bd015f7a4af89ca0b99bc48eed2f2ccf4e5bacd9))
+
+- **proc**: Wildedit flags single value steps of coarse signals
+  ([`81cc9a9`](https://github.com/DAM-CTD-Software/ctdam/commit/81cc9a9a197b3ac653b5845d7bceea08b2583b08))
+
+- **proc**: Wildedit leaves constant signals unflagged
+  ([`3f9452d`](https://github.com/DAM-CTD-Software/ctdam/commit/3f9452dc78a40b46073194b1c503fffe8fb70eee))
+
+- **proc**: Wildedit outliers in dual sensors correctly reach the scan flag
+  ([`e951ff0`](https://github.com/DAM-CTD-Software/ctdam/commit/e951ff07f521a418c033044cca359c06f00af54b))
+
+- **proc**: Wrong default path replaced by explicit path
+  ([`e3a4db7`](https://github.com/DAM-CTD-Software/ctdam/commit/e3a4db70718714e22c4b0ec5204f8e14f1a8df78))
+
+### Refactoring
+
+- **conv**: Collect all oxygen conversion to umol/kg in one place
+  ([`3d0170a`](https://github.com/DAM-CTD-Software/ctdam/commit/3d0170ae115b02abdca0909ce6bd82303f3b5753))
+
+- **conv**: Consolidate oxygen solubility conversion
+  ([`5accde3`](https://github.com/DAM-CTD-Software/ctdam/commit/5accde3011abaca567ea58613e495699248f3791))
+
+
 ## v3.0.0 (2026-12-17)
 
 ### Bug Fixes
