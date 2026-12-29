@@ -99,12 +99,14 @@ def test_gsw_xarray_workflow_processing(ds):
             "sigma0": {},
         }
     }
-    ds = Workflow(ds, proc_settings).output
-    assert "sigma_theta" in ds.data_vars
+    output = Workflow(ds, proc_settings).output
+    # a failing gsw function is only logged, so check that all of them ran
+    assert len(output.meta.provenance) == len(ds.meta.provenance) + 3
+    assert "sigma_theta" in output.data_vars
     assert_different_np_array(
-        ds.sigma_theta.sel(sensor="primary"),
-        ds.sigma_theta.sel(sensor="secondary"),
-        ds,
+        output.sigma_theta.sel(sensor="primary"),
+        output.sigma_theta.sel(sensor="secondary"),
+        output,
     )
 
 
