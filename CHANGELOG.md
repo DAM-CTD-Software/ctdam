@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v3.0.2 (2026-12-30)
+
+### Bug Fixes
+
+- **qc**: Flag high flow meter readings as suspect instead of bad
+  ([`a839a32`](https://github.com/DAM-CTD-Software/ctdam/commit/a839a321e64e2e069a3bd2650c3c8bd24c4ececb))
+
+
 ## v3.0.1 (2026-12-29)
 
 ### Bug Fixes
