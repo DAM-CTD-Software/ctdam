@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ctdam.conv.calculations import savgol
+from ctdam.conv.calculations import bridge_gaps, savgol
 from ctdam.conv.unit_conversion import oxygen_to_umolperkg
 
 # Air pressure in dbar (14.7 psi, 1013.53 hPa) that the conversion subtracts
@@ -198,28 +198,31 @@ def convert_sbe43_oxygen(
         dvdt_values[:scans_per_side] = 0
         dvdt_values[len(voltage) - scans_per_side :] = 0
 
-    # Hysteresis correction
-    corrected_voltage = np.asarray(voltage, dtype=float).copy()
+    # Hysteresis correction, Application Note 64-3: the previous corrected
+    # voltage in the first term, the previous measured one in the second.
+    # The sensor keeps its memory through time gaps in the data, so the
+    # correction runs through them on bridged values; gap scans stay NaN.
+    missing = np.isnan(np.asarray(voltage, dtype=float))
+    measured_voltage = bridge_gaps(np.asarray(voltage, dtype=float))
+    bridged_pressure = bridge_gaps(np.asarray(pressure, dtype=float))
+    corrected_voltage = measured_voltage.copy()
 
     if apply_hysteresis_correction:
+        c_hyst = np.exp(-sample_interval / h3)
         for i in range(1, len(corrected_voltage)):
-            if not np.isfinite(corrected_voltage[i]):
-                continue
-
-            if not np.isfinite(corrected_voltage[i - 1]):
-                continue
-
-            d = 1.0 + h1 * (np.exp(pressure[i] / h2) - 1.0)
-            c_hyst = np.exp(-sample_interval / h3)
-            ox_volts = corrected_voltage[i] + v_offset
-            previous_ox_volts = corrected_voltage[i - 1] + v_offset
+            d = 1.0 + h1 * (np.exp(bridged_pressure[i] / h2) - 1.0)
+            ox_volts = measured_voltage[i] + v_offset
+            previous_ox_volts = measured_voltage[i - 1] + v_offset
+            previous_new_volts = corrected_voltage[i - 1] + v_offset
 
             ox_volts_new = (
-                (ox_volts + previous_ox_volts * c_hyst * d)
+                (ox_volts + previous_new_volts * c_hyst * d)
                 - (previous_ox_volts * c_hyst)
             ) / d
 
             corrected_voltage[i] = ox_volts_new - v_offset
+
+    corrected_voltage[missing] = np.nan
 
     return _convert_sbe43_oxygen(
         voltage=corrected_voltage,
