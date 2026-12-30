@@ -156,7 +156,10 @@ DEFAULT_QARTOD_CONFIG: dict[str, dict[str, Any]] = {
     },
     "flow_meter": {
         "qartod": {
-            "gross_range_test": {"fail_span": [0.8, 1.95]},
+            "gross_range_test": {
+                "fail_span": [0.8, 3],
+                "suspect_span": [0.8, 1.95],
+            },
         },
     },
 }

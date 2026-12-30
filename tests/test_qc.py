@@ -291,12 +291,14 @@ def test_qc_on_parameter_creation_and_flow_meter():
     # 60 fails the gross range test, its neighbours fail the spike test
     assert ds.temperature_qc.values[2:5].tolist() == [4, 4, 4]
 
-    # flow meter range check, and the interval check flags the other
-    # parameters while the pump flow is out of range
+    # flow meter range check: too low flow is bad, slightly high flow only
+    # suspect. The interval check flags the other parameters while the pump
+    # flow is bad
     flow = np.full(20, 1.78)
-    flow[[0, 1, 10, 11, 12]] = 2.7
+    flow[[0, 1, 10, 11, 12]] = 0.5
+    flow[5] = 2.0
     ds.add.parameter("flow_meter", flow)
-    assert ds.flow_meter_qc.values[[0, 2]].tolist() == [4, 2]
+    assert ds.flow_meter_qc.values[[0, 2, 5]].tolist() == [4, 2, 3]
     ds.add.parameter("conductivity", np.full(20, 40.0))
     ds.add.parameter("oxygen", np.full(20, 200.0))
     ds.oxygen.attrs["sensor_model"] = ["SBE43"]
