@@ -33,29 +33,24 @@ class TestHexConversion:
         except FileNotFoundError:
             pytest.skip(f"No comparison file for {file_name}")
         comparison_file_length = comp_ds.access.size
-        # pressure within its noise: a wrong reference air pressure would
-        # shift it by about 0.1 dbar
-        assert_allclose(
-            ds.pressure.data[:comparison_file_length],
-            comp_ds.pressure.data,
-            rtol=0,
-            atol=0.05,
-            err_msg=f"{file_name}: mismatch for parameter pressure",
-        )
-        for parameter in ds.data_vars:
-            if "qc" in parameter:
-                continue
-            try:
-                comparison = comp_ds[parameter].data
-            except KeyError:
-                continue
-            if parameter in [
-                # "oxygen",
-                "par_biosphericallicorchelsea",
-            ]:
+        # (rtol, atol), about the rounding of the cnv values. Pressure within
+        # its noise: a wrong reference air pressure would shift it by about
+        # 0.1 dbar
+        tolerances = {
+            "pressure": (0, 0.05),
+            "temperature": (0, 1e-4),
+            "conductivity": (0, 1e-6),
+            "salinity": (0, 1e-4),
+            "fluorescence": (0, 1e-4),
+            "turbidity": (0, 1e-4),
+            "par_biosphericallicorchelsea": (1e-4, 1e-3),
+        }
+        for parameter in [*tolerances, "oxygen"]:
+            if parameter not in ds or parameter not in comp_ds:
                 continue
 
             actual = ds[parameter].data[:comparison_file_length]
+            comparison = comp_ds[parameter].data
 
             # HEX can contain two sensors while
             # the comparison CNV contains only one.
@@ -63,11 +58,24 @@ class TestHexConversion:
             if actual.ndim == 2 and comparison.ndim == 1:
                 actual = actual[:, 0]
 
+            if parameter == "oxygen":
+                # Differs scan by scan: ctdam takes dV/dt for the tau
+                # correction from a centred window, datcnv from the preceding
+                # 2 s (up to 85 µmol/kg at sharp changes). Calibration, units
+                # and the hysteresis correction show in the median (without
+                # hysteresis correction -0.24 µmol/kg in MSM138_10-1).
+                median = np.median(actual - comparison, axis=0)
+                assert np.all(np.abs(median) < 0.1), (
+                    f"{file_name}: oxygen median difference {median}"
+                )
+                continue
+
+            rtol, atol = tolerances[parameter]
             assert_allclose(
                 actual,
                 comparison,
-                rtol=1,
-                atol=0,
+                rtol=rtol,
+                atol=atol,
                 err_msg=f"{file_name}: mismatch for parameter {parameter}",
             )
 
