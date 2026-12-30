@@ -20,6 +20,13 @@ from ctdam.utils import coordinates_to_float
 
 logger = logging.getLogger(__name__)
 
+# time in ctdam: float seconds since 1970, with these CF attributes
+TIME_ATTRS = {
+    "units": "seconds since 1970-01-01 00:00:00",
+    "calendar": "standard",
+    "standard_name": "time",
+}
+
 
 def create_array_coords(
     raw_file_data: SeabirdDataFile,
@@ -1353,6 +1360,28 @@ def read_sbe37(path_to_file: Path | str) -> xr.Dataset:
     return ds
 
 
+def read_netcdf(path_to_file: Path | str) -> xr.Dataset:
+    """
+    Open a netCDF file with time as float seconds since 1970.
+
+    Time in these units, as ctdam writes it, is used unchanged, as is time
+    without a reference date (no units, or e.g. "s"). Time in other CF
+    units, e.g. "days since 1950-01-01", is converted.
+    """
+    ds = xr.open_dataset(path_to_file, decode_times=False)
+    if "time" not in ds:
+        return ds
+    units = ds["time"].attrs.get("units", "")
+    if units == TIME_ATTRS["units"] or " since " not in units:
+        return ds
+    decoded = xr.decode_cf(xr.Dataset({"time": ds["time"].variable}))
+    seconds = (decoded["time"].values - np.datetime64("1970-01-01")) / (
+        np.timedelta64(1, "s")
+    )
+    ds["time"] = (ds["time"].dims, seconds, TIME_ATTRS)
+    return ds
+
+
 def parse(
     file_path: Path | str,
     downcast_only: bool = False,
@@ -1387,7 +1416,7 @@ def parse(
     elif suffix == "tsv":
         ds = read_sbe19(file_path)
     elif suffix == "nc":
-        ds = xr.open_dataset(file_path)
+        ds = read_netcdf(file_path)
     elif suffix == "asc":
         ds = read_sbe37(file_path)
     else:
