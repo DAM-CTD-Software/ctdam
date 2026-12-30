@@ -9,7 +9,7 @@ from xarray.testing import assert_identical
 
 from ctdam.exceptions import BinnedDataError, MissingParameterError
 from ctdam.parser.read_ctd_data import parse, read_cnv
-from ctdam.parser.seabird_data_files import CnvFile
+from ctdam.parser.seabird_data_files import BottleLogFile, CnvFile
 from ctdam.proc.workflow import Workflow
 
 logger = logging.getLogger(__name__)
@@ -220,6 +220,8 @@ def test_bottle_info_parsing():
     ds.add.bottles(bl)
     btl_info = ds.access.btl_info
     assert btl_info.bottle_info.size == 7
+    # integers, also without the IOW Cast line that converts them on the way
+    assert BottleLogFile(bl).df["Bottle ID"].dtype == int
 
 
 def test_sample_rate_accessor():

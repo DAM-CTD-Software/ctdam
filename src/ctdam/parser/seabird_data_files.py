@@ -538,9 +538,9 @@ class BottleLogFile(SeabirdDataFile):
         df = pd.DataFrame(data_lists)
         df.columns = ["Bottle ID", "Datetime", "start_range", "end_range"]
         df["Datetime"] = pd.to_datetime(df["Datetime"])
-        df["Bottle ID"].astype("int")
-        df["start_range"].astype("int")
-        df["end_range"].astype("int")
+        df["Bottle ID"] = df["Bottle ID"].astype("int")
+        df["start_range"] = df["start_range"].astype("int")
+        df["end_range"] = df["end_range"].astype("int")
         return df
 
 
