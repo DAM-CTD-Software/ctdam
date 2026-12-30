@@ -54,11 +54,7 @@ def create_array_coords(
         coords["time"] = (
             ("scan",),
             raw_file_data.unixtime,
-            {
-                "units": "seconds since 1970-01-01 00:00:00",
-                "calendar": "standard",
-                "standard_name": "time",
-            },
+            TIME_ATTRS,
         )
         if not data_length:
             coords["scan"] = (
@@ -1028,7 +1024,7 @@ def read_srd(path_to_file: Path | str) -> xr.Dataset:
             "calibration_coefficients": sensor["coefficients"],
         }
 
-    ds["time"].attrs["long_name"] = "Measurement time"
+    ds["time"].attrs = TIME_ATTRS
 
     sensor_meta = [
         {
@@ -1081,7 +1077,7 @@ def _add_parameters(output_data, sst_ids, mapping, ds, logger):
 
             # Handle time coordinate
             if parameter_name == "timeU":
-                ds.coords["time"] = ("scan", array)
+                ds.coords["time"] = ("scan", array, TIME_ATTRS)
                 ds.attrs["start_time"] = array[0]
 
             # Extract position
@@ -1189,11 +1185,7 @@ def read_sbe19(path_to_file: Path | str) -> xr.Dataset:
             "time": (
                 "scan",
                 time,
-                {
-                    "units": "seconds since 1970-01-01 00:00:00",
-                    "calendar": "standard",
-                    "standard_name": "time",
-                },
+                TIME_ATTRS,
             ),
         },
         attrs={
@@ -1317,11 +1309,7 @@ def read_sbe37(path_to_file: Path | str) -> xr.Dataset:
             "time": (
                 "scan",
                 time,
-                {
-                    "units": "seconds since 1970-01-01 00:00:00",
-                    "calendar": "standard",
-                    "standard_name": "time",
-                },
+                TIME_ATTRS,
             ),
         },
         attrs={

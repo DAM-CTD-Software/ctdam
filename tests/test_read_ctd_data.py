@@ -100,6 +100,29 @@ def test_time_does_not_depend_on_local_time_zone(read_time, monkeypatch):
         time.tzset()
 
 
+@pytest.mark.parametrize(
+    "file_path",
+    [
+        test_cnv,
+        test_hex,
+        base_path / "other" / "IB051044.TOB",
+        base_path / "other" / "srd_test_file.SRD",
+        base_path / "other" / "sbe19_test_file.tsv",
+        base_path / "other" / "sbe37_test_file.asc",
+    ],
+)
+def test_time_is_float_seconds_with_cf_attrs(file_path):
+    """All readers give time the same way: float seconds since 1970."""
+    ds = parse(file_path)
+
+    assert ds.time.dtype == float
+    assert ds.time.attrs == {
+        "units": "seconds since 1970-01-01 00:00:00",
+        "calendar": "standard",
+        "standard_name": "time",
+    }
+
+
 # read_netcdf instead of parse: parse can't read cnv, hex, TOB and SRD
 # back from netCDF yet, their position and sample_rate attrs don't survive
 # the round trip
